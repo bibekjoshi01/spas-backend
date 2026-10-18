@@ -1,77 +1,111 @@
-# Architecture and domain model
+# Architecture
 
-## Multi-tenancy
+SPAS is a Django application with a public control plane and a schema-isolated
+college application. Both use the same deployment and PostgreSQL database.
+`django-tenants` switches the connection schema from the incoming hostname.
 
-SPAS is a schema-per-tenant SaaS application. Each college has a PostgreSQL
-schema and a domain. `django-tenants` resolves the request host before URL
-resolution, so tenant IDs are not sent in API payloads.
+## Runtime boundaries
 
-| Area | Responsibility |
-|---|---|
-| Public schema | Platform control plane, health endpoints, colleges, and platform users |
-| Tenant schema | College users, academics, students, attendance, exams, and assignments |
-| Backend host | Resolves the college schema from the request hostname |
-| Frontend host | Reads the college slug and derives the tenant API host |
-
-The public schema uses `config.platform_urls`. Tenant requests use
-`config.tenant_urls`. In development, `<college>.localhost` works without an
-`/etc/hosts` entry in modern browsers and on macOS.
-
-## Domain model
-
-The modules have a one-way dependency: `performance → students → academics`.
-
-- A department owns programs. Staff identities are tenant users whose assigned
-  roles determine whether they can act as teachers, department heads, or
-  program coordinators; there is no separate teacher record.
-- A program owns batches, curriculum subjects, and semester progression.
-- A batch is the permanent admission cohort; promotion never changes it.
-- A batch semester records a cohort's tenure in a semester.
-- A subject is a curriculum definition.
-- A `SubjectAllocation` is the actual class: one subject, batch semester, and
-  teacher user. The selected user must hold the `TEACHER` role.
-- A semester enrollment records where a student studies in a semester.
-- A student has a protected one-to-one user identity with the internal
-  `STUDENT` role. Student identities are excluded from Administration account
-  lists and start with login disabled, but the link supports future login.
-- A subject enrollment is the student's roster row for a class.
-- Attendance, internal exams, and assignments belong to a subject allocation;
-  their student records point to subject enrollments.
-
-## API and authorization
-
-Tenant endpoints are under `/api/v1/internal`. API conventions are documented
-in [api-design.md](api-design.md).
-
-Authorization uses permission codenames such as `view_student` and
-`add_attendance_session`. Roles provide defaults, but backend queryset scoping
-and permission checks remain the security boundary. Every non-student account
-receives the internal `SYSTEM-USER` role. Administrators may add or remove
-assignable roles such as `DEPARTMENT-HEAD`, `PROGRAM-COORDINATOR`, and
-`TEACHER`; superuser role assignments are immutable. `STUDENT` and
-`SYSTEM-USER` are managed by the system rather than the account form.
-
-HOD and coordinator authority follows the live foreign-key assignment. Saving
-or clearing either assignment synchronizes its role automatically, and the old
-assignee immediately loses that scope when they hold no other matching
-assignment. An HOD sees their department hierarchy; a coordinator sees only
-their assigned programs and descendants. Batch creation, editing, and
-archiving are reserved for superusers, while authorized management roles may
-still read batches in their scope.
-
-In development, authenticated users can access `/api/schema/` and `/api/docs/`
-on a tenant host.
-
-## Repository layout
-
-```text
-config/          settings, URL configurations, Celery, and logging
-tenants/         tenant models and registration commands
-control_plane/   public-schema college and platform-user management
-src/academics/   departments, programs, batches, semesters, subjects, classes
-src/students/    students, semester enrollments, and class rosters
-src/performance/ attendance, exams, assignments, and analytics
-src/user/        tenant authentication, roles, and permissions
-src/libs/        shared middleware, permissions, and tenant-aware services
-spas-frontend/   React frontend, maintained as its own repository
+```mermaid
+flowchart LR
+    Operator[Platform operator] --> PublicHost[Platform hostname]
+    Browser[College staff or student] --> CollegeHost[College hostname]
+    PublicHost --> Router[Django tenant middleware]
+    CollegeHost --> Router
+    Router --> Platform[Public URL configuration]
+    Router --> College[Tenant URL configuration]
+    Platform --> PublicDB[(PostgreSQL public schema)]
+    College --> TenantDB[(PostgreSQL college schema)]
+    College --> Private[Private assignment storage]
+    Platform --> Redis[(Redis cache and sessions)]
+    College --> Redis
+    College --> SMTP[Email delivery]
 ```
+
+The diagram shows logical boundaries, not separate database servers. A platform
+user is a `control_plane.PlatformUser`; a college login is a tenant-local
+`user.User`. These identities have different authentication paths.
+
+`SHARED_APPS` and `TENANT_APPS` in
+[`config/settings/main.py`](../config/settings/main.py) determine where tables
+are installed. Public routes use
+[`config/platform_urls.py`](../config/platform_urls.py); college routes use
+[`config/tenant_urls.py`](../config/tenant_urls.py).
+
+Redis backs the default cache and Django sessions. Celery is configured with
+Redis broker/results and a database-backed beat scheduler. The repository
+provides a tenant task base, but deployment of workers depends on the jobs being
+used; ordinary API startup does not start a worker.
+
+## A college API request
+
+```mermaid
+sequenceDiagram
+    participant Client
+    participant Middleware as Tenant middleware
+    participant Auth as Authentication and permissions
+    participant View as View and serializer
+    participant DB as College schema
+    Client->>Middleware: Request to college hostname
+    Middleware->>DB: Select schema using Domain record
+    Middleware->>Middleware: Reject suspended college
+    Middleware->>Auth: Dispatch tenant route
+    Auth->>Auth: Validate token schema and live account policy
+    Auth->>View: Check operation permission
+    View->>DB: Read within authority or ownership scope
+    opt Write request
+        View->>View: Validate referenced IDs and lifecycle
+        View->>DB: Transactional mutation and attributed history
+    end
+    View-->>Client: camelCase response and X-Request-ID
+```
+
+An unknown host cannot select a college. A valid college token cannot be replayed
+on another college host: `TenantJWTAuthentication` checks its `tenant_schema`
+claim against the selected schema. Permissions and row scope are separate checks;
+see [authorization](authorization.md).
+
+## Code organization
+
+- `config/`: settings, URL routing, health endpoints, logging, WSGI/ASGI, and Celery setup.
+- `tenants/`: shared college/domain records and provisioning commands.
+- `control_plane/`: public platform accounts, dashboard, and college operations.
+- `src/user/`: tenant accounts, role catalogues, login, and password recovery.
+- `src/academics/`: institution identity, academic structure, allocations, and calendar.
+- `src/students/`: student identity, progression, rosters, and portal configuration.
+- `src/performance/`: attendance, assessments, assignments, analytics, and evaluation sheets.
+- `src/audit/`: scoped audit resources and change trails over recorded history.
+- `src/libs/`: shared authentication, permissions, scoping, parsing, imports, and storage.
+- `src/base/`: common model metadata and shared types.
+- `tests/`: tenant API regressions, model constraints, schema, and operational checks.
+
+The main academic dependency runs from performance evidence to enrollment and
+then to curriculum. Tenant users supply staff identity throughout those apps.
+Keep feature rules in their owning app; move code into `libs` only when it has a
+shared responsibility.
+
+## Persistence and audit
+
+Core business rows inherit creator/updater metadata and active/archive flags.
+Academic and performance relationships protect referenced history with `PROTECT`.
+Supported API deletion archives records rather than removing academic history.
+`django-simple-history` records snapshots, with request middleware attributing
+the actor. Multi-row writes must preserve the same audit behavior as single-row
+writes; a queryset `update()` does not create those snapshots automatically.
+
+Assignment resource bytes live under `PRIVATE_MEDIA_ROOT`; public uploads use
+`MEDIA_ROOT`. The private directory is accessed through authorized download
+views. Back up it and the database together; see [deployment](deployment.md).
+
+## Background work
+
+[`TenantTask`](../src/libs/tasks.py) reads `schema_name` from Celery task headers
+and resets the connection to `public` after execution. A producer must supply the
+correct header for college work; a worker has no HTTP hostname from which to
+infer it. Do not rely on the connection schema left by a previous task.
+
+## Related references
+
+The [domain model](domain-model.md) explains the academic graph.
+[Configuration](configuration.md) covers service dependencies and defaults.
+[API design](api-design.md) maps the exposed routes.

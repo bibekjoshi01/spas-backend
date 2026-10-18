@@ -43,12 +43,12 @@ is limited to the enrolled class's curriculum, schedule, assessments, assignment
 definitions, and teacher display name. Staff IDs, usernames, roster counts,
 class averages, classmates' records, and history/audit actors are excluded.
 
-`studentCount`, class-wide `attendancePercentage`, and `classesHeld` were removed
-from the former staff-shaped `subjects[].class` response. The student's own held
-classes and percentage remain in `subjects[].attendance`. The portal now has its
-own response types; staff reports are unchanged. The former attendance `trend`
-field is replaced by dated personal history and is no longer part of the portal
-contract. `percentage` and `eligible` are null when no sessions exist.
+Personal attendance aggregates live in `subjects[].attendance`; shared class
+metadata does not include class-wide counts or percentages. The portal uses its
+own response types. Attendance `percentage` and `eligible` are null when no
+sessions exist.
+
+## Evidence and assignment visibility
 
 Assessment `result` distinguishes `NOT_RECORDED`, `ABSENT`, `PASS`, `FAIL`, and
 `RECORDED` (a score without a pass line). Zero is a recorded score. Missing
@@ -62,7 +62,7 @@ subject; the dashboard does not average away a subject below the requirement.
 `asOfDate` comes from Django's local academic date and drives deadline displays.
 
 Assignment detail adds `description` (the basic editor document described in
-`docs/api-design.md`), `attachments: [{id, name, size}]`, `subjectCode`,
+the [assignment contract](assignments.md)), `attachments: [{id, name, size}]`, `subjectCode`,
 `subjectName` and `teacherName` to the established assignment fields. Shared task
 definitions are readable only through the caller's non-archived subject
 enrollment. Peer classes and mismatched resource IDs return 404. Assignment
@@ -89,16 +89,19 @@ allocation so inconsistent legacy records cannot bring another class into the
 response. All portal responses use `Cache-Control: private, no-store`; existing
 frontend account-boundary handling clears cached data when the account changes.
 
-## Verification and rollout
+## Deployment and verification
 
-Assignment resources add `performance.0010_assignment_description_and_more`.
+Assignment resources require `performance.0010_assignment_description_and_more`.
 Existing assignments receive an empty document. Use the normal backup/tenant
 migration process; persist and back up `PRIVATE_MEDIA_ROOT` outside public media.
-Deploy backend and frontend together
-because the student response now uses an explicit, narrower contract. Keep the
-existing tenant login switch disabled until the college chooses to enable it.
+Coordinate backend/frontend changes whenever the portal response contract
+changes. Keep the existing tenant login switch disabled until the college chooses to enable it.
 
 Backend regressions: `tests/test_student_portal_api.py`, existing portal/login
 and calendar tests, and `tests/test_openapi_schema.py`. Run the repository release
 checks, frontend `yarn verify`, `yarn build`, `yarn test:session`, and
 `yarn test:student-portal` and `yarn test:assignments` before deployment.
+
+Implementation: [`student_portal.py`](../src/performance/student_portal.py).
+See [authorization](authorization.md#student-ownership) for the shared ownership
+boundary and [deployment](deployment.md) for release procedure.

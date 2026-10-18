@@ -1,8 +1,18 @@
 # Demo sign-ins
 
-Seeded into the **demo** college. Open **http://demo.localhost:3000** and sign in.
+Local sign-ins for **Demo College**, schema `demo`, created by the
+[README setup](README.md#run-locally).
 
-Every account below uses the password `Password@123`.
+- College frontend: **http://demo.localhost:3000**.
+- College backend: **http://demo.localhost:8000**.
+- College API: **http://demo.localhost:8000/api/v1/internal/**.
+- College Django admin: **http://demo.localhost:8000/cms/**.
+- Platform dashboard: **http://localhost:8000/dashboard**, with
+  `platform-admin` / `Password@123` from the local setup.
+
+The college accounts below use `Password@123` after a fresh README setup.
+These are disposable local credentials. Seeding does not reset an existing
+administrator or staff password.
 
 | Role | Username | Sees |
 |---|---|---|
@@ -22,8 +32,11 @@ Every account below uses the password `Password@123`.
 - **Programme coordinator** — manages one programme's batches, curriculum, allocations and students. Cannot create programmes.
 - **Teacher** — no management screens at all. Their sidebar is the workspace, and it shows only the classes allocated to them.
 
-Regenerate with:
+Populate a newly registered Demo College with:
 
 ```bash
-python manage.py seed_demo_data demo
+python manage.py seed_demo_data demo --students 24 --weeks 6
 ```
+
+The seed command skips colleges that already have classes. It also rewrites this
+file when it populates a college; it does not recreate or reset existing accounts.

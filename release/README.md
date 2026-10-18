@@ -1,69 +1,44 @@
-# OPERON – Release & Versioning Guide
+# Release metadata
 
-This document explains **how to update versions and release notes** for this application.
-It is intended for **developers and the tech team only**.
+Release notes and runtime versions currently have separate sources. Review both
+when preparing a release; they are not synchronized automatically.
 
----
+## Version sources
 
-## Versioning Standard
+[`pyproject.toml`](../pyproject.toml) declares the package version.
+[`version.py`](../version.py) reads that value, and logging configuration uses it
+as the Sentry release identifier. The OpenAPI version is declared separately in
+Django's `SPECTACULAR_SETTINGS`.
 
-We follow **Semantic Versioning**:
+[`system_releases.json`](system_releases.json) holds `current_version`, an
+`unreleased` section, and dated `releases` with `added`, `improved`, `fixed`, and
+`removed` categories. No backend route currently serves this file as a changelog.
+Its existing entries include legacy product content; they should not be treated
+as evidence of the supported SPAS feature set.
 
-Examples:
+## During development
 
-- `1.0.1` → bug fix
-- `1.1.0` → new feature
-- `2.0.0` → breaking change
+Add concise user-facing changes to `unreleased.changes`. Keep already published
+release entries intact. Describe observable behavior in the academic product;
+do not copy unrelated sample entries or implementation logs.
 
----
+Use semantic versioning for a release: patch for compatible fixes, minor for
+compatible additions, and major for breaking changes. A database migration or
+API addition still needs an explicit compatibility review regardless of the
+chosen version number.
 
-## Release Source of Truth
+## Prepare a release
 
-All release information lives in:
+1. Select the version after reviewing API, schema, and frontend compatibility.
+2. Review and move the unreleased changes into a dated release entry; update
+   `current_version` and reset the unreleased lists.
+3. Align package and schema version metadata where the release process requires
+   it. Record deliberate differences; changing the JSON alone does not change
+   the runtime version.
+4. Run the [verification gates](../docs/development.md#tests-and-quality-gates)
+   and prepare the [deployment plan](../docs/deployment.md).
+5. Review the release diff and use a subject such as `release: vX.Y.Z` for the
+   release commit.
 
-The **backend is the authority** for:
-
-- Current system version
-- Release history
-- Changelog shown in UI
-
-Frontend only reads this data.
-
----
-
-## During Development (Sprint Work)
-
-- Do **NOT** change `current_version`
-- Do **NOT** touch `releases[]`
-- Only update:
-
-```json
-unreleased.changes
-
-Add entries under:
-    - added
-    - improved
-    - fixed
-    - removed
-```
-
-Example:
-
-"fixed": ["Invoice rounding issue"]
-
-## When a sprint is complete:
-
-1. Decide release type (PATCH / MINOR / MAJOR)
-2. Choose new version number
-3. Move unreleased.changes into releases[]
-4. Set released_at
-5. Update current_version
-6. Reset unreleased for next version
-7. Commit with message: release: vX.Y.Z
-
-## Important Rules
-
-1. Version changes happen only at release time
-2. Backend must be deployed with the release commit
-3. Do not modify past releases
-4. Release notes should be clear and non-technical
+Version bookkeeping does not apply migrations, publish a frontend, or deploy the
+backend. Those steps follow the approved deployment procedure.

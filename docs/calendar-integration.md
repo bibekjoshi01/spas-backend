@@ -4,6 +4,20 @@ Attendance uses the college's weekend settings and active holidays from Academic
 Events, class timetables, and legacy makeup/cancellation records do not block or
 permit attendance. Exams and assignments remain independent of the calendar.
 
+## Configuration and dates
+
+Staff calendar routes live under `/api/v1/internal/academics-mod`:
+`/calendar/settings`, `/calendar/year`, and `/calendar-entries`. Reads require
+`view_academic_calendar`; changing policy or entries requires superuser authority.
+Students use `/student-portal/calendar/year` under the same module with the
+student portal's live access policy.
+
+Gregorian dates are stored; Bikram Sambat dates and year grids are derived from
+the server's conversion table. Supported conversion covers BS 1975–2100;
+unsupported dates return field errors. Default years use Django's local academic
+date. At least one weekday must remain a teaching day. An inactive or archived
+entry does not close a date.
+
 ## Behavior
 
 - Configured weekend days and active, unarchived holidays reject attendance writes
@@ -55,5 +69,14 @@ calendars exclude assessments, assignments, and legacy class-schedule changes.
 The class-schedule API and UI have been retired. Existing schedule and reason
 history is preserved; it has no effect on attendance eligibility. Migration
 `performance.0009_attendancesession_makeup_reason_and_more` remains in the released
-graph for upgrade compatibility. This simplification adds no migration and does
-not apply migrations to any college database.
+graph for upgrade compatibility. No route exposes legacy schedule changes as
+an attendance override.
+
+## Source and regression coverage
+
+Calendar conversion is in [`calendar.py`](../src/academics/calendar.py);
+attendance teaching-day policy is in
+[`teaching_calendar.py`](../src/academics/teaching_calendar.py). See
+[`tests/test_calendar_integration_api.py`](../tests/test_calendar_integration_api.py),
+[`tests/test_academic_calendar_api.py`](../tests/test_academic_calendar_api.py), and
+[`tests/test_academic_calendar_dates.py`](../tests/test_academic_calendar_dates.py).

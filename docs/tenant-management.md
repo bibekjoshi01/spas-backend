@@ -1,67 +1,121 @@
-# Tenant and account operations
+# Tenant and account management
 
-## Account types
+A college is represented by a shared `Tenant` row, one PostgreSQL schema, and
+one or more `Domain` records. Public platform accounts and college accounts are
+separate identities.
 
-SPAS separates public platform accounts from accounts inside a college.
+The examples use a disposable local **Demo College** with schema `demo`,
+college host `demo.localhost`, and password `Password@123`. Use deployment-specific
+hostnames and credentials outside local development.
 
-| Account | Scope | Creation path |
-|---|---|---|
-| Platform administrator | Public control plane and college management | `create_platform_user` |
-| College administrator | One tenant with full college access | `register_college` |
-| College staff user | One tenant with assigned roles and permissions | College admin in **Administration → Accounts & Roles** |
+## Bootstrap the public host
+
+After creating the database and configuring its connection:
+
+```bash
+python manage.py migrate_schemas --shared
+python manage.py bootstrap_platform --domain localhost
+python manage.py create_platform_user platform-admin 'Password@123' --is_platform_admin
+```
+
+`bootstrap_platform` creates or reuses the public tenant and its host mapping;
+it also reactivates an inactive public tenant. It rejects a domain already owned
+by another tenant. `create_platform_user` creates a new public account and will
+not safely rerun for a duplicate username.
+
+The platform dashboard is `/dashboard` on the registered public host.
 
 ## Register a college
 
-Use the idempotent registration command instead of manually creating tenant
-and domain rows:
+Use the registration command rather than manually creating tenant/domain rows:
 
 ```bash
-python manage.py register_college <schema> "<college name>" \
-  --admin-username <username> \
-  --admin-email <email> \
-  --admin-password '<password>'
+python manage.py register_college demo "Demo College" \
+  --domain demo.localhost \
+  --admin-username principal \
+  --admin-email principal@demo.localhost \
+  --admin-password 'Password@123'
 ```
 
-Optional `--domain` overrides `<schema>.localhost`. The command creates or
-reuses the schema and domain, migrates the tenant, seeds roles and permissions,
-and creates the first college administrator.
+The command:
 
-## Register other college users
+1. Creates or reuses the tenant and schema.
+2. Reactivates the tenant if suspended.
+3. Creates or reuses the domain, rejecting ownership by another tenant.
+4. Applies migrations to that college schema.
+5. Creates the named superuser if absent.
+6. Loads permission and role fixtures if no role rows exist.
 
-After setup, the college administrator signs into the frontend and opens
-**Administration → Accounts & Roles**. The administrator creates each login
-and assigns the appropriate department-head, coordinator, teacher, or other
-available role.
+The default domain is `<schema>.localhost`, including when running this command
+in a production environment. Supply `--domain` explicitly there. The public
+schema name cannot be registered as a college.
 
-This is the normal registration flow. It keeps role assignment visible and
-auditable and avoids giving deployment-shell access to college staff.
+Existing tenant names and administrator credentials are preserved on rerun.
+Existing roles cause seeding to be skipped, so this command does not reconcile a
+partially seeded catalogue. Use reviewed migrations for catalogue changes.
+Provisioning spans schema creation and migrations; a failed command may leave
+completed earlier steps. Inspect the failure before rerunning.
 
-For recovery or automation only, an operator can create an account directly:
+The command prints administrator credentials on completion. Run it through an
+operator-controlled console and protect its output. Change bootstrap credentials
+before handing over a college.
+
+## College accounts
+
+The normal staff workflow is **Administration → Accounts & Roles** in the college
+application. The college administrator creates an account and assigns permitted
+roles. Temporary staff passwords require replacement before staff APIs become
+available, including for accounts with a superuser flag.
+
+`SYSTEM-USER` is maintained for staff. `STUDENT` and `SYSTEM-USER` are not directly
+assignable. Department-head and coordinator scope follows current academic
+assignments, not a role label alone. See [authorization](authorization.md).
+
+For recovery or controlled automation:
 
 ```bash
-python manage.py create_tenant_user <schema> <username> <password> <email>
+python manage.py create_tenant_user demo recovery-admin '<password>' recovery@example.edu \
+  --is_staff --is_superuser
 ```
 
-Add `--is_staff` for Django admin access or `--is_superuser` for unrestricted
-tenant access. A directly created regular user does not automatically receive a
-business role; assign roles through Accounts & Roles before handover.
+The command creates a new account in the named schema; duplicate usernames fail.
+`--is_staff` permits Django admin access, while `--is_superuser` grants tenant-wide
+authority. A regular account still needs appropriate business roles. Direct
+creation is not the normal audited API onboarding path.
 
-## Migrations
+Students are created through student management and receive linked system-managed
+accounts. Enable login through the superuser-only student portal setting after
+reviewing the [portal access policy](student-portal.md).
+
+## Suspension and archive
+
+Use the public dashboard to activate or suspend a college. Suspension sets
+`is_active=False` and records `suspended_at`; middleware blocks its requests with
+403. It does not delete the schema or historical records. Activation records
+`activated_at` and restores access subject to normal account checks.
+
+Do not rerun `register_college` merely to inspect a suspended college: it
+reactivates it and applies migrations.
+
+Archive or deactivate staff accounts through college administration. Account
+archive is soft, timestamped, attributed, and cannot target the caller. Student
+archive disables the linked account. Retain referenced academic history.
+
+## Schema migrations
+
+For local development or an approved deployment:
 
 ```bash
-python manage.py migrate_schemas --shared          # public schema
-python manage.py migrate_schemas                   # every tenant
-python manage.py migrate_schemas --schema=sunrise  # one tenant
+python manage.py migrate_schemas --shared
+python manage.py migrate_schemas --schema=demo
 ```
 
-Apply both shared and tenant migrations after deploying schema changes.
+To migrate the complete schema set, `python manage.py migrate_schemas` traverses
+shared and tenant schemas; it is broader than a single-college operation.
+Review plans and backups first in production. The
+[deployment runbook](deployment.md#database-migrations) covers release sequencing
+and recovery; these commands are not an automatic production migration policy.
 
-## Access and lifecycle
-
-- Platform dashboard: `http://localhost:8000/dashboard`
-- College frontend: `http://<schema>.localhost:3000`
-- College Django admin: `http://<schema>.localhost:8000/cms/`
-
-Use the platform dashboard to activate or suspend colleges. Archive or
-deactivate college users through the tenant administration interface so their
-existing academic history is preserved.
+Implementation: [`tenants/models.py`](../tenants/models.py),
+[`register_college`](../tenants/management/commands/register_college.py), and
+[`bootstrap_platform`](../tenants/management/commands/bootstrap_platform.py).

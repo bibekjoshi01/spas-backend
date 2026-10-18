@@ -1,94 +1,54 @@
-# Naming Conventions
+# Naming conventions
 
-This document describes recommended naming conventions for the ims-backend project to keep code consistent and readable.
+Follow names already used by the owning app. Use the domain vocabulary in the
+[domain model](domain-model.md): a subject is curriculum, an allocation is a
+class, a batch is an admission cohort, and an enrollment is membership or
+progression. Do not introduce a separate teacher entity for a tenant user.
 
-## General principles
+## Python and Django
 
-- Prefer clear, descriptive names over abbreviations.
-- Use consistent casing for each kind of artifact.
-- Name things for the consumer (readers and future maintainers).
+Use `snake_case` for packages, modules, functions, methods, variables, and model
+fields; `PascalCase` for classes; and `UPPER_SNAKE_CASE` for constants and
+settings. Models are singular (`SubjectAllocation`, `AttendanceSession`).
 
-## Python
+Use established role suffixes: `Serializer`, `ViewSet`, `View`, `Permission`,
+`Admin`, and `Form`. Where behavior differs, name serializers by operation, such
+as `StudentListSerializer`, `StudentCreateSerializer`, and `StudentPatchSerializer`.
+Keep model and serializer field names in Python's snake_case.
 
-- Packages (directories): `snake_case` (lowercase, underscores as needed).
-- Modules (files): `snake_case.py`.
-- Classes: `PascalCase` (CapWords / UpperCamelCase).
-- Functions & methods: `snake_case`.
-- Variables: `snake_case`.
-- Constants: `UPPER_SNAKE_CASE`.
-- Type aliases: `PascalCase` (when representing types).
+Templates use `snake_case.html` under the owning template directory. Logger names
+use dotted module paths. Let Django name database tables unless a specific
+compatibility requirement calls for an explicit name.
 
-Examples:
+## HTTP boundary
 
-- `src/api/internal/user_service.py`
-- `class UserProfileSerializer(serializers.ModelSerializer):`
-- `def calculate_usage(user_id: int) -> float:`
+JSON fields are camelCase: Python `batch_semester` becomes `batchSemester` and
+`must_change_password` becomes `mustChangePassword`. The camel-case parser and
+renderer perform the conversion. Numeric segments stay attached (`address1`).
 
-## Django-specific
+Resource paths use the existing plural kebab-case convention under
+`/api/v1/internal/<module>-mod/`, for example
+`/api/v1/internal/students-mod/subject-enrollments`. Routers omit trailing slashes
+and `APPEND_SLASH=False`; examples and clients must use the registered path.
 
-- Models: Singular `PascalCase`, e.g. `TenantProfile`.
-- Model fields: `snake_case`, readable names.
-- Admin classes: `PascalCase` with `Admin` suffix, e.g. `UserAdmin`.
-- Views: `PascalCase` for class-based views (CBV), `snake_case` for function views.
-- Serializers: `PascalCase` with `Serializer` suffix, e.g. `UserSerializer`.
-- Forms: `PascalCase` with `Form` suffix.
-- URL names: dot-separated or colon namespace style, use `snake-case` or `snake_case` for path names (choose one and be consistent). Prefer `snake_case` for reverse lookups.
-- Templates: use directory structure matching app name; file names in `kebab-case` or `snake_case` (pick one per project). Prefer `snake_case.html` for Django templates here.
+Query parameter names follow each view's declared contract. Standard filters
+commonly retain Django field paths such as `batch_semester__status`; custom
+views may declare camelCase parameters such as `sheetDate`. Do not infer query
+parameter spelling from JSON field casing. Use generated OpenAPI and the view's
+filter declarations.
 
-Examples:
+Preserve established URL reverse names and namespaces when extending a route;
+do not rename existing endpoints solely for naming consistency.
 
-- `tenants.models.TenantProfile`
-- `src.user.serializers.UserSerializer`
-- URL name: `tenants:tenant_detail`
+## Tests and migrations
 
-## REST API
+Tests live in `test_*.py` modules. Name cases for observable behavior, such as
+`test_teacher_cannot_read_another_allocation`, rather than the helper they call.
+Keep related API, authority, and lifecycle regressions near the existing tests.
 
-- Resource names: plural nouns, kebab-case in URLs (e.g. `/api/tenants/`), but serializer and view class names use PascalCase.
-- Query parameters and JSON keys: `snake_case`.
+Use Django migration numbering and descriptive names. Once released, a migration
+filename and dependencies form part of the upgrade path and must remain stable.
 
-## Files, templates and static assets
-
-- Templates: `snake_case.html` and nested under `templates/<app>/`.
-- Static CSS/JS: use `kebab-case` or `snake_case` consistently; prefer `kebab-case` for public assets consumed by web (e.g., `project.js`, `home.css`).
-
-## Tests
-
-- Test modules: `test_*.py` using `snake_case`.
-- Test class names: `Test` prefix with `PascalCase`, e.g. `class TestAuthentication:`.
-- Test function names: `snake_case`, describing expected behavior, e.g. `test_login_requires_password()`.
-
-## Git branches & commits
-
-- Branches: use prefixes and kebab-case, e.g. `feature/add-tenant-api`, `bugfix/fix-auth-boundary`.
-- Commits: short imperative subject (<=50 chars), optional body; reference issue/PR when relevant.
-
-## Database and migrations
-
-- Database table names: default Django naming is fine (app_model). If custom, use `snake_case`.
-- Migrations: let Django name migration files; use descriptive migration names when creating them, e.g. `0002_add_user_index`.
-
-## Environment variables and settings
-
-- Environment variables: `UPPER_SNAKE_CASE`, e.g. `DATABASE_URL`, `REDIS_HOST`.
-- Settings variables in code: `UPPER_SNAKE_CASE` for constants, otherwise `snake_case`.
-
-## Logging and observability
-
-- Loggers: use dotted module paths, e.g. `src.api.internal.user`.
-
-## Examples cheat-sheet
-
-| Element  | Naming example              |
-|----------|-----------------------------|
-| Package  | `src.user`                  |
-| Module   | `serializers.py`            |
-| Class    | `UserSerializer`            |
-| Function | `send_welcome_email()`      |
-| Variable | `user_count`                |
-| Constant | `DEFAULT_PAGE_SIZE`         |
-| Template | `tenants/tenant_detail.html`|
-| URL path | `/api/tenants/`             |
-
-## Rationale
-
-Consistency reduces cognitive overhead and speeds up onboarding. Follow these conventions when adding new code or when refactoring for clarity.
+Environment variables use `UPPER_SNAKE_CASE`, matching
+[configuration](configuration.md). Use descriptive names tied to actual settings;
+this project configures PostgreSQL with `DB_*`, not `DATABASE_URL`.

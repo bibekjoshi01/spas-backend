@@ -17,6 +17,18 @@ student's active subject enrollments and normalize configured weights over only
 the parameters that have recorded evidence. The attendance requirement that
 decides eligibility is a per-tenant setting rather than a fixed 75%.
 
+## How to use this checklist
+
+Checked items describe the maintained regression contract and prior QA evidence;
+they are not certification of the current deployment. Record the candidate
+revision, environment, check results, and exceptions for each release. Dated
+audits above remain historical records.
+
+Use the [documentation index](README.md) for current feature references and the
+[deployment runbook](deployment.md) for backups, schema-specific plans, rollout,
+and recovery. Teaching endpoints retain strict allocation ownership even for
+superusers; tenant-wide administration uses the appropriate oversight endpoint.
+
 ## Authorization and isolation
 
 - [x] Tenant middleware selects one schema before application queries run.
@@ -62,7 +74,7 @@ decides eligibility is a per-tenant setting rather than a fixed 75%.
 
 ## Spreadsheet import
 
-- [x] Import accepts .csv and .xlsx only, caps file size and row count, and
+- [x] Import accepts .csv, .xlsx and .xlsm, caps file size and row count, and
   matches headings on letters and digits so spelling and case do not matter.
 - [x] An upload validates and reports every row without writing; only an
   explicit commit writes, and it writes nothing unless every row is clean.
@@ -267,6 +279,6 @@ yarn test:assignments  # teacher editor/resources, manual evaluation, student vi
 yarn test:responsive  # teacher/student layouts and calendar controls
 ```
 
-Apply shared and tenant migrations using the deployment process documented in
-`docs/tenant-management.md`. Back up PostgreSQL before applying migrations in
-production.
+Review shared and per-college migration plans using the
+[deployment runbook](deployment.md#database-migrations). Back up PostgreSQL and
+corresponding public/private media before applying production migrations.
