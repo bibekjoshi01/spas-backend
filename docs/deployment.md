@@ -1,8 +1,9 @@
 # Deployment and recovery
 
-The repository defines Django WSGI/ASGI entry points and CI checks. Hosting,
-process supervision, TLS termination, and backup tooling are deployment choices;
-there is no complete production infrastructure definition in this repository.
+The repository provides a [single-VPS Docker deployment](docker.md) with
+Gunicorn, Caddy HTTPS, PostgreSQL, Redis, and persistent storage. Use its Compose
+commands when deploying containers. This runbook describes the release and
+recovery requirements that also apply to non-container deployments.
 
 ## Runtime prerequisites
 

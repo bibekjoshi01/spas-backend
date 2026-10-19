@@ -256,6 +256,16 @@ makeup overrides. Its BS/AD picker shares Academics' conversion and closure data
   calculated as zero evidence in the student dashboard; the same applies when no
   attendance sessions have been held.
 
+## Container release verification
+
+For container changes, follow the [Docker walkthrough](docker.md): validate both
+Compose definitions, build the development and production targets, provision a
+fresh disposable college, and check public readiness, tenant routing, login,
+static files, private storage, and persistence after container replacement.
+Verify the production image runs as a non-root user with its application
+filesystem read-only. Real DNS/TLS, SMTP, and backup restoration still require
+deployment-environment checks.
+
 ## Release verification
 
 Run before deployment:

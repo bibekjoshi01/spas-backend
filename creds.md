@@ -1,7 +1,7 @@
 # Demo sign-ins
 
 Local sign-ins for **Demo College**, schema `demo`, created by the
-[README setup](README.md#run-locally).
+[README setup](README.md#run-locally-without-docker).
 
 - College frontend: **http://demo.localhost:3000**.
 - College backend: **http://demo.localhost:8000**.

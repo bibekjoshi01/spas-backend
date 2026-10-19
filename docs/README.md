@@ -6,6 +6,8 @@ regression tests.
 
 ## Build and change the service
 
+- [Docker walkthrough](docker.md) — learn images, networks, and volumes while running local development and a production VPS.
+
 - [Development](development.md) — local setup, test infrastructure, quality gates, and troubleshooting.
 - [Architecture](architecture.md) — schema routing, runtime components, and module boundaries.
 - [Domain model](domain-model.md) — academic entities, enrollment, performance evidence, and lifecycle.

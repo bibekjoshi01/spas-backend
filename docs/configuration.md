@@ -39,8 +39,9 @@ A host must both pass Django's allowed-host validation and match a tenant
   environment sets it off. Enable preload only after reviewing the parent domain.
 
 Production uses one year of HSTS with subdomains. Session and CSRF cookies are
-secure, HTTP-only, host-only, and `SameSite=Lax`. Secure cookies are also enabled
-in DEBUG. The proxy must preserve the intended host and set trusted forwarding
+HTTP-only, host-only, and `SameSite=Lax`. `SESSION_COOKIE_SECURE` and
+`CSRF_COOKIE_SECURE` default to `True`; development Compose overrides them for
+local HTTP, while production Compose explicitly enforces secure cookies. The proxy must preserve the intended host and set trusted forwarding
 headers: settings enable `USE_X_FORWARDED_HOST` and trust
 `X-Forwarded-Proto: https`. Strip untrusted client forwarding headers at the edge.
 
@@ -102,8 +103,9 @@ feature size validation. Align proxy request limits with intended uploads.
 
 ## Logs and error reporting
 
-Development writes rotating logs to `logs/app.log`. Production emits JSON to
-stdout. `SENTRY_DSN` enables Sentry outside DEBUG; configuration samples traces
+Development writes rotating logs to `logs/app.log` by default. Set
+`LOG_TO_STDOUT=True` for container logs; this avoids constructing a file handler.
+Production always emits JSON to stdout. Docker images default to stdout logging. `SENTRY_DSN` enables Sentry outside DEBUG; configuration samples traces
 at 10% and enables default PII. Review the deployment's data-handling policy
 before enabling it.
 

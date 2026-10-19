@@ -73,3 +73,21 @@ jobs:
 
       - name: API and schema tests
         run: make test
+
+  containers:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate local Compose
+        run: docker compose config --quiet
+
+      - name: Validate production Compose
+        env:
+          SECRET_KEY: ci-only-container-secret-with-at-least-32-characters
+          DB_PASSWORD: ci-only-app-password
+          DB_ADMIN_PASSWORD: ci-only-admin-password
+        run: docker compose --env-file .env.production.example -f compose.production.yaml config --quiet
+
+      - name: Build production image
+        run: docker build --target production --tag spas-backend:ci .

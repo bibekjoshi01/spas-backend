@@ -28,7 +28,13 @@ Read the [documentation index](docs/README.md) for the full engineering guide.
 - [API conventions](docs/api-design.md): routes, payloads, pagination, and errors.
 - [Operations](docs/deployment.md): configuration, migrations, backups, and health checks.
 
-## Run locally
+## Run locally with Docker
+
+The [Docker walkthrough](docs/docker.md) explains images, containers, networking,
+storage, and the exact Demo College setup. Use `compose.yaml` for development;
+`compose.production.yaml` is the separate single-VPS deployment definition.
+
+## Run locally without Docker
 
 Use Python 3.12, PostgreSQL, and Redis. CI runs PostgreSQL 16. The frontend is
 maintained in the separate [spas-frontend repository](https://github.com/bibekjoshi01/spas-frontend).
@@ -38,7 +44,7 @@ From the repository root, with PostgreSQL and Redis running:
 ```bash
 python3.12 -m venv venv
 source venv/bin/activate
-pip install -r requirements/dev.txt sentry-sdk
+pip install -r requirements/dev.txt
 cp .env.example .env
 createdb operon_db
 ```

@@ -1,6 +1,7 @@
 import logging
 import os
 from pathlib import Path
+from typing import Any
 
 import sentry_sdk
 from dotenv import load_dotenv
@@ -23,10 +24,14 @@ DEBUG = _as_bool(os.getenv("DEBUG", "True"))
 LOG_LEVEL = "DEBUG" if DEBUG else "INFO"
 
 LOG_DIR = BASE_DIR / "logs"
-LOG_DIR.mkdir(exist_ok=True)
+LOG_TO_STDOUT = _as_bool(os.getenv("LOG_TO_STDOUT", "False"))
+USE_FILE_LOG = DEBUG and not LOG_TO_STDOUT
+LOG_HANDLER = "dev_file" if USE_FILE_LOG else "console"
+if USE_FILE_LOG:
+    LOG_DIR.mkdir(exist_ok=True)
 
 
-LOGGING = {
+LOGGING: dict[str, Any] = {
     "version": 1,
     "disable_existing_loggers": False,
     "filters": {
@@ -67,19 +72,10 @@ LOGGING = {
         },
     },
     "handlers": {
-        # DEV: file logging (human readable)
-        "dev_file": {
-            "class": "logging.handlers.TimedRotatingFileHandler",
-            "filename": str(LOG_DIR / "app.log"),
-            "when": "midnight",
-            "backupCount": 7,
-            "formatter": "pretty",
-            "filters": ["request_context"],
-        },
         # PROD: stdout JSON
         "console": {
             "class": "logging.StreamHandler",
-            "formatter": "json",
+            "formatter": "pretty" if DEBUG else "json",
             "filters": ["request_context"],
         },
     },
@@ -95,26 +91,39 @@ LOGGING = {
             "propagate": False,
         },
         "request_access": {
-            "handlers": ["dev_file" if DEBUG else "console"],
+            "handlers": [LOG_HANDLER],
             "level": "INFO",
             "propagate": False,
         },
         "exception_error": {
-            "handlers": ["dev_file" if DEBUG else "console"],
+            "handlers": [LOG_HANDLER],
             "level": "ERROR",
             "propagate": False,
         },
         "validation_error": {
-            "handlers": ["dev_file" if DEBUG else "console"],
+            "handlers": [LOG_HANDLER],
             "level": "WARNING",
             "propagate": False,
         },
     },
     "root": {
-        "handlers": ["dev_file" if DEBUG else "console"],
+        "handlers": [LOG_HANDLER],
         "level": LOG_LEVEL,
     },
 }
+
+
+# Do not construct a file handler when the process writes to stdout. Production
+# containers can then run with a read-only application filesystem.
+if USE_FILE_LOG:
+    LOGGING["handlers"]["dev_file"] = {
+        "class": "logging.handlers.TimedRotatingFileHandler",
+        "filename": str(LOG_DIR / "app.log"),
+        "when": "midnight",
+        "backupCount": 7,
+        "formatter": "pretty",
+        "filters": ["request_context"],
+    }
 
 
 # Sentry Setup

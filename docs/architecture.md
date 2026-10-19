@@ -1,5 +1,8 @@
 # Architecture
 
+The [Docker walkthrough](docker.md) maps these components to development and
+production containers.
+
 SPAS is a Django application with a public control plane and a schema-isolated
 college application. Both use the same deployment and PostgreSQL database.
 `django-tenants` switches the connection schema from the incoming hostname.

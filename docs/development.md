@@ -4,6 +4,10 @@ Run commands from the repository root unless stated otherwise. This backend is
 used with the separately maintained
 [spas-frontend](https://github.com/bibekjoshi01/spas-frontend) application.
 
+For the containerized workflow, use the [Docker walkthrough](docker.md), which
+provides PostgreSQL, Redis, and Python through Compose. The steps below run the
+backend directly on your host.
+
 ## Prerequisites
 
 Use Python 3.12 and PostgreSQL; CI tests with PostgreSQL 16. The database role
@@ -19,15 +23,11 @@ Yarn are frontend dependencies; follow that repository's engine requirements.
 ```bash
 python3.12 -m venv venv
 source venv/bin/activate
-pip install -r requirements/dev.txt sentry-sdk
+pip install -r requirements/dev.txt
 pre-commit install
 cp .env.example .env
 createdb operon_db
 ```
-
-`sentry-sdk` is currently listed only in production requirements, but logging
-settings import it unconditionally. Install it explicitly for a clean development
-environment, as above.
 
 Set `DB_NAME`, `DB_USER`, `DB_PASSWORD`, `DB_HOST`, and `DB_PORT` for the local
 PostgreSQL instance. `.env.example` contains placeholders; `.env` is ignored by
@@ -157,9 +157,10 @@ scope. Linked student accounts cannot use staff APIs.
 
 ### Local session login does not persist
 
-Session and CSRF cookies are configured as secure, including in DEBUG. Inspect
-the browser's cookie handling for the local host; use local HTTPS when needed.
-Do not weaken production cookie settings to diagnose an API bearer-token flow.
+Session and CSRF cookies default to secure. For local HTTP only, set
+`SESSION_COOKIE_SECURE=False` and `CSRF_COOKIE_SECURE=False`; development Compose
+already does this. Production Compose explicitly keeps both enabled. Use HTTPS
+for production and verify browser cookie handling on the intended host.
 
 ### Production settings fail at startup
 
