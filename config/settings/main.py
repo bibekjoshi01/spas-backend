@@ -27,6 +27,13 @@ def _csv_env(name, default=""):
     return [item.strip() for item in os.getenv(name, default).split(",") if item.strip()]
 
 
+# Optional teacher-reviewed assignment drafting. No provider calls until enabled.
+ASSIGNMENT_AI_ENABLED = _as_bool(os.getenv("ASSIGNMENT_AI_ENABLED", "False"))
+AI_GATEWAY_API_KEY = os.getenv("AI_GATEWAY_API_KEY", "").strip()
+ASSIGNMENT_AI_MODEL = os.getenv("ASSIGNMENT_AI_MODEL", "openai/gpt-4.1-mini").strip()
+ASSIGNMENT_AI_TIMEOUT_SECONDS = 30
+
+
 def _first_domain_host(hosts):
     for host in hosts:
         cleaned_host = host.strip().lstrip(".")

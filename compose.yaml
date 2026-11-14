@@ -34,6 +34,9 @@ services:
       LOG_TO_STDOUT: "True"
       HEALTHCHECK_HOST: localhost
       PRIVATE_MEDIA_ROOT: /app/private_media
+      ASSIGNMENT_AI_ENABLED: ${ASSIGNMENT_AI_ENABLED:-False}
+      AI_GATEWAY_API_KEY: ${AI_GATEWAY_API_KEY:-}
+      ASSIGNMENT_AI_MODEL: ${ASSIGNMENT_AI_MODEL:-openai/gpt-4.1-mini}
     volumes:
       - .:/app
       - media:/app/media

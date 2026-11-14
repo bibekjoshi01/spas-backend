@@ -1,5 +1,6 @@
 """Official sheets must not leak another class or turn missing evidence into marks."""
 
+from datetime import timedelta
 from io import BytesIO
 
 from django.core.exceptions import ValidationError
@@ -44,8 +45,12 @@ class InternalEvaluationTests(WorkflowTestCase):
 
     def complete_evidence(self):
         allocation = SubjectAllocation.objects.get(pk=self.allocation)
+        # The default college calendar closes on Saturday. Use the latest
+        # Friday so this fixture is valid on every day the suite runs.
+        today = timezone.localdate()
+        attendance_date = today - timedelta(days=(today.weekday() - 4) % 7)
         session = AttendanceSession.objects.create(
-            allocation=allocation, date=timezone.localdate(), created_by=self.teacher_user
+            allocation=allocation, date=attendance_date, created_by=self.teacher_user
         )
         exam = InternalExam.objects.create(
             allocation=allocation,

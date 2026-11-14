@@ -17,6 +17,32 @@ student's active subject enrollments and normalize configured weights over only
 the parameters that have recorded evidence. The attendance requirement that
 decides eligibility is a per-tenant setting rather than a fixed 75%.
 
+## Optional AI assignment drafting
+
+The backend and frontend support teacher-reviewed, unsaved assignment drafting
+through Vercel AI Gateway. Default configuration disables provider calls. No new
+migration is required.
+
+- [ ] Run `tests/test_assignment_drafts.py` and `tests/test_openapi_schema.py` on
+  configured PostgreSQL for the release candidate, plus the standard checks.
+- [ ] Verify guessed/archived class IDs, another teacher, superuser ownership,
+  student identity, missing permissions and non-running semesters cannot generate.
+- [ ] Verify generation leaves academic rows/history untouched and explicit normal
+  saving preserves teacher attribution and existing assignment validation.
+- [ ] Verify Gateway timeout/error/refusal/malformed output handling and tenant/account
+  throttling; review Gateway budget and retention settings before enabling.
+- [ ] Configure the backend Gateway key and model, then manually review live draft
+  quality using non-personal sample topics before college rollout.
+- [ ] Run frontend `yarn verify`, `yarn build`, `yarn test:assignment-drafts`,
+  `yarn test:assignments`, `yarn test:session`, and `yarn test:student-portal`.
+  The draft E2E test uses a disposable PostgreSQL database and local Gateway
+  stand-in; it does not establish live model quality or account availability.
+
+Evaluation test evidence uses the most recent Friday instead of the wall-clock
+date so the normal Saturday closure does not invalidate unrelated fixtures.
+
+See [assignment drafting](assignments.md#ai-drafting-optional) for the contract.
+
 ## How to use this checklist
 
 Checked items describe the maintained regression contract and prior QA evidence;

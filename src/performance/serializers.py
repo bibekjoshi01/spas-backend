@@ -1,4 +1,5 @@
 import json
+from collections.abc import Mapping
 from pathlib import Path
 
 from django.core.validators import FileExtensionValidator
@@ -608,6 +609,15 @@ class AssignmentWriteSerializer(AuditedModelSerializer):
     remove_attachments = serializers.ListField(
         child=serializers.IntegerField(min_value=1), required=False, write_only=True
     )
+
+    def to_internal_value(self, data):
+        # Multipart forms represent a cleared optional date as an empty string.
+        # The nested multipart parser returns a plain dict, so DRF's usual
+        # HTML-input null conversion does not run for this field.
+        if isinstance(data, Mapping) and data.get("due_date") == "":
+            data = data.copy()
+            data["due_date"] = None
+        return super().to_internal_value(data)
 
     def validate_new_files(self, files):
         if len(files) > MAX_ASSIGNMENT_ATTACHMENTS:

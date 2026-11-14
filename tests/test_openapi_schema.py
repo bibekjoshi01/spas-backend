@@ -5,6 +5,26 @@ from drf_spectacular.generators import SchemaGenerator
 
 
 class TenantOpenAPITests(SimpleTestCase):
+    def test_assignment_draft_documents_typed_request_response_and_auth(self):
+        schema = SchemaGenerator(urlconf="config.tenant_urls").get_schema(public=True)
+        operation = schema["paths"][
+            "/api/v1/internal/performance-mod/allocations/{allocation_id}/assignment-draft"
+        ]["post"]
+        assert {"TenantJWTAuth": []} in operation["security"]
+        assert {} not in operation["security"]
+        schemas = schema["components"]["schemas"]
+        assert set(schemas["AssignmentDraftRequest"]["properties"]) == {
+            "topic",
+            "learningObjective",
+            "difficulty",
+            "questionCount",
+        }
+        assert set(schemas["AssignmentDraftResponse"]["properties"]) == {
+            "message",
+            "title",
+            "description",
+        }
+
     def test_tenant_endpoints_document_bearer_authentication(self):
         schema = SchemaGenerator(urlconf="config.tenant_urls").get_schema(public=True)
         scheme = schema["components"]["securitySchemes"]["TenantJWTAuth"]

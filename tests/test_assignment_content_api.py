@@ -135,6 +135,25 @@ class AssignmentContentTests(WorkflowTestCase):
             == 1
         )
 
+    def test_multipart_optional_due_date_can_be_blank_or_cleared(self):
+        created = self.create_assignment(dueDate="")
+        assert created.status_code == 201, created.data
+        assignment = Assignment.objects.get(pk=created.data["id"])
+        assert assignment.due_date is None
+        url = f"{PERFORMANCE}/assignments/{assignment.id}"
+        dated = self.client.patch(url, {"dueDate": "2026-01-15"}, format="multipart")
+        assert dated.status_code == 200, dated.data
+        assignment.refresh_from_db()
+        assert assignment.due_date == date(2026, 1, 15)
+        cleared = self.client.patch(url, {"dueDate": ""}, format="multipart")
+        assert cleared.status_code == 200, cleared.data
+        assignment.refresh_from_db()
+        assert assignment.due_date is None
+        assert assignment.created_by == self.teacher_user
+        assert assignment.updated_by == self.teacher_user
+        assert assignment.history.first().history_user == self.teacher_user
+        assert assignment.attachments.count() == 1
+
     def test_invalid_documents_and_file_limits_are_field_errors_without_partial_writes(self):
         bad_documents = [
             "<script>alert(1)</script>",

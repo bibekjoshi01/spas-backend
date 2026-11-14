@@ -101,6 +101,16 @@ specific: assignment resources allow five files of at most 10 MiB each; CSV/XLSX
 allow a 5 MiB file and 2,000 rows. A memory threshold is not a replacement for
 feature size validation. Align proxy request limits with intended uploads.
 
+## Optional AI assignment drafts
+
+Assignment drafting uses Vercel AI Gateway and is disabled by default.
+`ASSIGNMENT_AI_ENABLED=True` enables it when `AI_GATEWAY_API_KEY` is set.
+`ASSIGNMENT_AI_MODEL` defaults to `openai/gpt-4.1-mini`; use a Gateway model ID
+with structured-output support. The key is backend-only and passed explicitly
+to the web service by both Compose configurations. No direct OpenAI key is used.
+Requests have a 30-second socket timeout. See [assignments](assignments.md#ai-drafting-optional)
+for limits, error responses, payload minimization, review/save flow and rollout.
+
 ## Logs and error reporting
 
 Development writes rotating logs to `logs/app.log` by default. Set

@@ -11,6 +11,7 @@ from .analytics import (
     ManagementStudentReportView,
     OverviewView,
 )
+from .assignment_drafts import AssignmentDraftView
 from .calendar_views import ClassCalendarView
 from .internal_evaluation import InternalEvaluationPDFView, InternalEvaluationView
 from .student_portal import (
@@ -37,6 +38,11 @@ router.register("internal-exams", InternalExamViewSet, basename="internal-exam")
 router.register("assignments", AssignmentViewSet, basename="assignment")
 
 urlpatterns = [
+    path(
+        "allocations/<int:allocation_id>/assignment-draft",
+        AssignmentDraftView.as_view(),
+        name="assignment-draft",
+    ),
     path(
         "student-portal/assignments/<int:assignment_id>",
         StudentPortalAssignmentView.as_view(),
