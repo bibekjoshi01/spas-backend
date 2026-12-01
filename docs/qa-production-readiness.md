@@ -23,6 +23,10 @@ The backend and frontend support teacher-reviewed, unsaved assignment drafting
 through Vercel AI Gateway. Default configuration disables provider calls. No new
 migration is required.
 
+- [x] Login and session validation expose only a safe availability flag; disabled
+  or unconfigured AI is hidden in the UI across tenants, without affecting manual
+  assignment creation. Backend availability and permission guards remain enforced.
+
 - [ ] Run `tests/test_assignment_drafts.py` and `tests/test_openapi_schema.py` on
   configured PostgreSQL for the release candidate, plus the standard checks.
 - [ ] Verify guessed/archived class IDs, another teacher, superuser ownership,

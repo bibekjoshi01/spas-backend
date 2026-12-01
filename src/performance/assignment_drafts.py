@@ -16,6 +16,7 @@ from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 
 from src.academics.models import SubjectAllocation
+from src.libs.features import assignment_ai_enabled
 from src.libs.permissions import scope_to_allocation_owner
 
 from .assignment_content import validate_assignment_description
@@ -213,11 +214,7 @@ def _build_document(draft, question_count):
 
 
 def generate_assignment_draft(allocation, data):
-    if (
-        not settings.ASSIGNMENT_AI_ENABLED
-        or not settings.AI_GATEWAY_API_KEY
-        or not settings.ASSIGNMENT_AI_MODEL
-    ):
+    if not assignment_ai_enabled():
         raise DraftUnavailable()
     payload = {
         "model": settings.ASSIGNMENT_AI_MODEL,

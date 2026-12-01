@@ -6,6 +6,8 @@ from rest_framework.exceptions import AuthenticationFailed
 from rest_framework_simplejwt.serializers import TokenRefreshSerializer
 from rest_framework_simplejwt.tokens import RefreshToken
 
+from src.libs.features import assignment_ai_enabled
+
 # Project Imports
 from src.libs.get_context import get_user_by_context
 from src.libs.permissions import get_permissions_for_user, is_student_account
@@ -46,6 +48,7 @@ def build_user_payload(user: User) -> dict:
         "photo": user.photo.url if user.photo else None,
         "is_superuser": user.is_superuser and not student_account,
         "must_change_password": user.must_change_password,
+        "assignment_ai_enabled": assignment_ai_enabled(),
         "roles": UserRoleBriefSerializer(roles, many=True).data,
         "permissions": get_permissions_for_user(user),
     }

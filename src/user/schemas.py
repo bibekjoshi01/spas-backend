@@ -1,23 +1,32 @@
 from rest_framework import serializers
 
+from src.user.serializers import UserRoleBriefSerializer
+
 
 class TokenSerializer(serializers.Serializer):
     refresh = serializers.CharField()
     access = serializers.CharField()
 
 
-class UserLoginResponseSerializer(serializers.Serializer):
-    message = serializers.CharField(default="You have successfully logged in.")
-    status = serializers.CharField(default="success")
+class UserProfileResponseSerializer(serializers.Serializer):
+    id = serializers.IntegerField()
+    uuid = serializers.UUIDField()
+    username = serializers.CharField()
     full_name = serializers.CharField()
-    id = serializers.IntegerField(default=3)
-    is_superuser = serializers.BooleanField(default=True)
-    is_email_verified = serializers.BooleanField(default=False)
-    is_phone_verified = serializers.BooleanField(default=False)
-    phone_no = serializers.CharField(allow_blank=True, required=False, default="")
-    alternate_phone_no = serializers.CharField(allow_blank=True, required=False, default="")
-    photo = serializers.URLField(allow_null=True, required=False, default=None)
-    email = serializers.EmailField(default="default@gmail.com")
+    first_name = serializers.CharField(allow_blank=True)
+    middle_name = serializers.CharField(allow_blank=True)
+    last_name = serializers.CharField(allow_blank=True)
+    is_superuser = serializers.BooleanField()
+    must_change_password = serializers.BooleanField()
+    assignment_ai_enabled = serializers.BooleanField(read_only=True)
+    phone_no = serializers.CharField(allow_blank=True)
+    alternate_phone_no = serializers.CharField(allow_blank=True)
+    photo = serializers.URLField(allow_null=True)
+    email = serializers.EmailField()
+    roles = UserRoleBriefSerializer(many=True, read_only=True)
+    permissions = serializers.ListField(child=serializers.CharField())
+
+
+class UserLoginResponseSerializer(UserProfileResponseSerializer):
+    message = serializers.CharField()
     tokens = TokenSerializer()
-    roles = serializers.ListField(child=serializers.CharField(), default=[])
-    permissions = serializers.ListField(child=serializers.CharField(), default=[])

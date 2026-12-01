@@ -5,6 +5,21 @@ from drf_spectacular.generators import SchemaGenerator
 
 
 class TenantOpenAPITests(SimpleTestCase):
+    def test_login_and_session_document_safe_ai_availability(self):
+        schema = SchemaGenerator(urlconf="config.tenant_urls").get_schema(public=True)
+        for path, method in (
+            ("/api/v1/internal/user-mod/account/login", "post"),
+            ("/api/v1/internal/user-mod/account/me", "get"),
+        ):
+            response = schema["paths"][path][method]["responses"]["200"]["content"][
+                "application/json"
+            ]["schema"]
+            name = response["$ref"].split("/")[-1]
+            fields = schema["components"]["schemas"][name]["properties"]
+            assert fields["assignmentAiEnabled"]["type"] == "boolean"
+            assert fields["assignmentAiEnabled"]["readOnly"] is True
+            assert not {"aiGatewayApiKey", "assignmentAiModel"} & fields.keys()
+
     def test_account_archive_filters_fields_and_restore_are_documented(self):
         schema = SchemaGenerator(urlconf="config.tenant_urls").get_schema(public=True)
         paths = schema["paths"]

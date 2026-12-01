@@ -82,6 +82,12 @@ responses. Until replacement, staff permissions are unavailable, including for
 superusers. Profile reads, refresh, logout, and password replacement remain
 available. A successful replacement clears the flag; rejected changes preserve it.
 
+Login and current-user responses include read-only `assignmentAiEnabled`, a
+deployment-wide availability boolean shared across tenants. It requires the AI
+enable flag plus a configured Gateway key and model; it reveals no credentials.
+Clients hide AI drafting when false or absent and still check assignment
+permissions. The drafting endpoint independently enforces availability and scope.
+
 Permission codenames answer which operations are allowed. Queryset authority and
 foreign-key validation answer which records the caller may use. See
 [authorization](authorization.md) before implementing a resource or bulk action.

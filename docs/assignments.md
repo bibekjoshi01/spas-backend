@@ -80,6 +80,15 @@ Enable with `ASSIGNMENT_AI_ENABLED=True`, `AI_GATEWAY_API_KEY`, and an
 both Compose definitions pass these settings; no database migration or new
 dependency is required. The default is disabled.
 
+Login and `GET /user-mod/account/me` return a read-only `assignmentAiEnabled`
+boolean. It is true only when the global enable flag, Gateway key, and model are
+configured; all tenant schemas in that backend deployment receive the same
+availability. Credentials and model settings are not exposed. The frontend hides
+the entire AI panel and its trigger when the flag is false or absent, while
+retaining normal manual assignment creation. Permission, class ownership, and
+semester checks still apply independently. Changing environment settings requires
+restarting the backend; clients receive the updated flag on session validation.
+
 Each tenant/account is throttled to 5 attempts/minute and 50/day using the
 configured cache; failed attempts also consume allowance. These are abuse
 controls, not a hard billing ceiling under concurrency. Set Gateway budget

@@ -30,6 +30,7 @@ from src.user.password_reset import (
     verify_password_reset_code,
 )
 from src.user.permissions import UserPermission, UserRestorePermission, UserRolePermission
+from src.user.schemas import UserLoginResponseSerializer, UserProfileResponseSerializer
 
 from .serializers import (
     ChangePasswordSerializer,
@@ -70,7 +71,7 @@ class UserLoginView(APIView):
     serializer_class = UserLoginSerializer
     throttle_classes: tuple[type, ...] = (LoginThrottle,)
 
-    @extend_schema(request=UserLoginSerializer, responses=UserLoginSerializer)
+    @extend_schema(request=UserLoginSerializer, responses=UserLoginResponseSerializer)
     def post(self, request):
         serializer = self.serializer_class(data=request.data, context={"request": request})
         serializer.is_valid(raise_exception=True)
@@ -187,7 +188,7 @@ class CurrentUserView(generics.GenericAPIView):
     def get_object(self):
         return get_user_by_request(self.request)
 
-    @extend_schema(responses=UserRetrieveSerializer)
+    @extend_schema(responses=UserProfileResponseSerializer)
     def get(self, request):
         if is_student_account(request.user):
             from src.students.permissions import student_portal_access_error

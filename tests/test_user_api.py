@@ -1,5 +1,6 @@
 """Auth flow and permission gating for the user module."""
 
+from django.test import override_settings
 from django.utils import timezone
 from rest_framework import status
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
@@ -27,6 +28,37 @@ class UserAPITestCase(TenantAPITestCase):
 
 
 class AuthFlowTests(UserAPITestCase):
+    def test_ai_availability_is_shared_by_login_and_live_profile_without_secrets(self):
+        self.make_user("ai-teacher", "TEACHER")
+        configurations = (
+            (False, "private-gateway-secret", "provider/model", False),
+            (True, "", "provider/model", False),
+            (True, "private-gateway-secret", "", False),
+            (True, "private-gateway-secret", "provider/model", True),
+        )
+        for enabled, key, model, expected in configurations:
+            with (
+                self.subTest(enabled=enabled, configured=bool(key and model)),
+                override_settings(
+                    ASSIGNMENT_AI_ENABLED=enabled,
+                    AI_GATEWAY_API_KEY=key,
+                    ASSIGNMENT_AI_MODEL=model,
+                ),
+            ):
+                login = self.authenticate("ai-teacher")
+                assert login["assignment_ai_enabled"] is expected
+                response = self.client.get(f"{BASE}/account/me")
+                assert response.status_code == 200
+                assert response.json()["assignmentAiEnabled"] is expected
+                assert "private-gateway-secret" not in response.content.decode()
+                assert "provider/model" not in response.content.decode()
+
+        with override_settings(ASSIGNMENT_AI_ENABLED=False):
+            # An existing session must see the current switch, not a token snapshot.
+            assert self.client.get(f"{BASE}/account/me").json()["assignmentAiEnabled"] is False
+            self.client.patch(f"{BASE}/account/me", {"assignmentAiEnabled": True}, format="json")
+            assert self.client.get(f"{BASE}/account/me").json()["assignmentAiEnabled"] is False
+
     def test_login_returns_tokens_profile_and_permissions(self):
         user = self.make_user("teacher1", "TEACHER")
         data = self.login("teacher1")
