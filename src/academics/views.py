@@ -224,9 +224,11 @@ class ProgramViewSet(AuthorityScopedMixin, BaseAcademicViewSet):
     department_path = "department_id"
     program_path = "id"
     permission_classes = (ProgramPermission,)
-    queryset = Program.objects.filter(
-        is_archived=False, department__is_archived=False
-    ).select_related("department", "coordinator")
+    queryset = (
+        Program.objects.filter(is_archived=False, department__is_archived=False)
+        .select_related("department", "coordinator")
+        .annotate(subject_count=active_count("subjects"), batch_count=active_count("batches"))
+    )
     list_serializer_class = ProgramListSerializer
     create_serializer_class = ProgramCreateSerializer
     patch_serializer_class = ProgramPatchSerializer
@@ -414,7 +416,7 @@ class BatchViewSet(AuthorityScopedMixin, BatchGraduationMixin, BaseAcademicViewS
             program__department__is_archived=False,
         )
         .select_related("program")
-        .annotate(student_count=active_count("students"))
+        .annotate(student_count=active_count("students"), semester_count=active_count("semesters"))
     )
     list_serializer_class = BatchListSerializer
     create_serializer_class = BatchCreateSerializer
@@ -461,11 +463,15 @@ class SubjectViewSet(AuthorityScopedMixin, BaseAcademicViewSet):
     department_path = "program__department_id"
     program_path = "program_id"
     permission_classes = (SubjectPermission,)
-    queryset = Subject.objects.filter(
-        is_archived=False,
-        program__is_archived=False,
-        program__department__is_archived=False,
-    ).select_related("program")
+    queryset = (
+        Subject.objects.filter(
+            is_archived=False,
+            program__is_archived=False,
+            program__department__is_archived=False,
+        )
+        .select_related("program")
+        .annotate(allocation_count=active_count("allocations"))
+    )
     list_serializer_class = SubjectListSerializer
     create_serializer_class = SubjectCreateSerializer
     patch_serializer_class = SubjectPatchSerializer

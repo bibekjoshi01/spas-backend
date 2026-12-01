@@ -14,7 +14,7 @@ from src.academics.models import (
     SubjectAllocation,
 )
 from src.performance.models import AttendanceSession
-from src.students.models import Student
+from src.students.models import SemesterEnrollment, Student
 from src.user.models import User
 from tests.base import INTERNAL, TenantAPITestCase
 
@@ -569,6 +569,26 @@ class ArchiveGuardTests(AcademicsAPITestCase):
         assert "2 subjects" in str(response.data)
         assert "1 batch" in str(response.data)
 
+    def test_program_counts_include_inactive_children_without_join_duplicates(self):
+        ids = self.seed_structure()
+        self.post(
+            f"{BASE}/subjects",
+            {"program": ids["program"], "semester": 4, "code": "CSC301", "name": "Networks"},
+        )
+        self.post(f"{BASE}/batches", {"program": ids["program"], "year": 2080})
+        # Inactive records still depend on the program and must block removal.
+        Subject.objects.filter(pk=ids["subject"]).update(is_active=False)
+        Batch.objects.filter(pk=ids["batch"]).update(is_active=False)
+
+        listing = self.client.get(f"{BASE}/programs")
+        detail = self.client.get(f"{BASE}/programs/{ids['program']}")
+
+        assert listing.status_code == status.HTTP_200_OK
+        assert detail.status_code == status.HTTP_200_OK
+        for program in (listing.json()["results"][0], detail.json()):
+            assert program["subjectCount"] == 2
+            assert program["batchCount"] == 2
+
     def test_an_allocation_carrying_attendance_cannot_be_archived(self):
         ids = self.seed_structure()
         _, teacher = self.make_teacher("teacher1", ids["department"])
@@ -588,6 +608,112 @@ class ArchiveGuardTests(AcademicsAPITestCase):
         assert response.status_code == status.HTTP_400_BAD_REQUEST
         assert "attendance session" in str(response.data)
 
+    def test_batch_dependency_counts_match_archive_guards(self):
+        ids = self.seed_structure()
+        other_semester = self.post(
+            f"{BASE}/batch-semesters",
+            {"batch": ids["batch"], "semester": 4, "status": "UPCOMING"},
+        )
+        students = [
+            self.post(
+                f"{INTERNAL}/students-mod/students",
+                {
+                    "batch": ids["batch"],
+                    "rollNumber": f"ARCHIVE-{index}",
+                    "firstName": f"Student{index}",
+                    "lastName": "Thapa",
+                },
+            )
+            for index in range(2)
+        ]
+        Student.objects.filter(pk=students[0]).update(is_active=False)
+        BatchSemester.objects.filter(pk=ids["semester"]).update(is_active=False)
+
+        listing = self.client.get(f"{BASE}/batches").json()["results"][0]
+        detail = self.client.get(f"{BASE}/batches/{ids['batch']}").json()
+        for batch in (listing, detail):
+            assert batch["studentCount"] == 2
+            assert batch["semesterCount"] == 2
+
+        refusal = self.client.delete(f"{BASE}/batches/{ids['batch']}")
+        assert refusal.status_code == status.HTTP_400_BAD_REQUEST
+        assert "2 students" in str(refusal.data)
+        assert "2 batch semesters" in str(refusal.data)
+        assert Batch.objects.get(pk=ids["batch"]).is_archived is False
+
+        assert (
+            self.client.delete(f"{INTERNAL}/students-mod/students/{students[1]}").status_code == 200
+        )
+        archived_student = Student.objects.select_related("user").get(pk=students[1])
+        assert archived_student.is_archived is True
+        assert archived_student.updated_by_id == self.admin.pk
+        assert archived_student.user.is_active is False
+        assert archived_student.user.history.latest().history_user_id == self.admin.pk
+        assert self.client.delete(f"{BASE}/batch-semesters/{other_semester}").status_code == 200
+        remaining = self.client.get(f"{BASE}/batches/{ids['batch']}").json()
+        assert remaining["studentCount"] == 1
+        assert remaining["semesterCount"] == 1
+
+    def test_refused_student_archive_preserves_the_account(self):
+        ids = self.seed_structure()
+        student_id = self.post(
+            f"{INTERNAL}/students-mod/students",
+            {
+                "batch": ids["batch"],
+                "rollNumber": "KEEP-1",
+                "firstName": "Keep",
+                "lastName": "Thapa",
+            },
+        )
+        student = Student.objects.select_related("user").get(pk=student_id)
+        student.user.is_active = True
+        student.user.save(update_fields=["is_active", "updated_at"])
+        history_count = student.user.history.count()
+        SemesterEnrollment.objects.create(
+            student=student, batch_semester_id=ids["semester"], created_by=self.admin
+        )
+
+        response = self.client.delete(f"{INTERNAL}/students-mod/students/{student_id}")
+
+        assert response.status_code == status.HTTP_400_BAD_REQUEST
+        student.refresh_from_db()
+        student.user.refresh_from_db()
+        assert student.is_archived is False
+        assert student.user.is_active is True
+        assert student.user.history.count() == history_count
+
+    def test_subject_dependency_counts_match_archive_guards(self):
+        ids = self.seed_structure()
+        _, teacher = self.make_teacher("archive-teacher", ids["department"])
+        other_batch = self.post(f"{BASE}/batches", {"program": ids["program"], "year": 2080})
+        other_semester = self.post(
+            f"{BASE}/batch-semesters",
+            {"batch": other_batch, "semester": 3, "status": "RUNNING"},
+        )
+        allocations = [
+            self.post(
+                f"{BASE}/allocations",
+                {"batchSemester": semester, "subject": ids["subject"], "teacher": teacher},
+            )
+            for semester in (ids["semester"], other_semester)
+        ]
+        SubjectAllocation.objects.filter(pk=allocations[0]).update(is_active=False)
+
+        listing = self.client.get(f"{BASE}/subjects").json()["results"][0]
+        detail = self.client.get(f"{BASE}/subjects/{ids['subject']}").json()
+        assert listing["allocationCount"] == 2
+        assert detail["allocationCount"] == 2
+        refusal = self.client.delete(f"{BASE}/subjects/{ids['subject']}")
+        assert refusal.status_code == status.HTTP_400_BAD_REQUEST
+        assert "2 subject allocations" in str(refusal.data)
+        assert Subject.objects.get(pk=ids["subject"]).is_archived is False
+
+        for remaining, allocation in zip((1, 0), allocations, strict=True):
+            assert self.client.delete(f"{BASE}/allocations/{allocation}").status_code == 200
+            subject = self.client.get(f"{BASE}/subjects/{ids['subject']}").json()
+            assert subject["allocationCount"] == remaining
+        assert self.client.delete(f"{BASE}/subjects/{ids['subject']}").status_code == 200
+
     def test_a_leaf_still_archives(self):
         """The rule narrows archiving, it does not remove it."""
         ids = self.seed_structure()
@@ -603,7 +729,14 @@ class ArchiveGuardTests(AcademicsAPITestCase):
 
         assert self.client.delete(f"{BASE}/subjects/{ids['subject']}").status_code == 200
         assert self.client.delete(f"{BASE}/batch-semesters/{ids['semester']}").status_code == 200
+        batch = self.client.get(f"{BASE}/batches/{ids['batch']}").json()
+        assert batch["studentCount"] == 0
+        assert batch["semesterCount"] == 0
         assert self.client.delete(f"{BASE}/batches/{ids['batch']}").status_code == 200
+
+        program = self.client.get(f"{BASE}/programs/{ids['program']}").json()
+        assert program["subjectCount"] == 0
+        assert program["batchCount"] == 0
         assert self.client.delete(f"{BASE}/programs/{ids['program']}").status_code == 200
 
         response = self.client.delete(f"{BASE}/departments/{ids['department']}")

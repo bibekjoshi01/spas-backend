@@ -264,6 +264,8 @@ class DepartmentPatchSerializer(AuditedModelSerializer):
 class ProgramListSerializer(serializers.ModelSerializer):
     department = DepartmentBriefSerializer(read_only=True)
     coordinator = UserBriefSerializer(read_only=True)
+    subject_count = serializers.IntegerField(read_only=True)
+    batch_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Program
@@ -277,6 +279,8 @@ class ProgramListSerializer(serializers.ModelSerializer):
             "department",
             "coordinator",
             "is_active",
+            "subject_count",
+            "batch_count",
         )
 
 
@@ -348,6 +352,7 @@ class ProgramPatchSerializer(AuditedModelSerializer):
 class BatchListSerializer(serializers.ModelSerializer):
     program = ProgramBriefSerializer(read_only=True)
     student_count = serializers.IntegerField(read_only=True)
+    semester_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Batch
@@ -357,6 +362,7 @@ class BatchListSerializer(serializers.ModelSerializer):
             "year",
             "program",
             "student_count",
+            "semester_count",
             "status",
             "graduated_on",
             "is_active",
@@ -479,6 +485,7 @@ class BatchSemesterPatchSerializer(AuditedModelSerializer):
 
 class SubjectListSerializer(serializers.ModelSerializer):
     program = ProgramBriefSerializer(read_only=True)
+    allocation_count = serializers.IntegerField(read_only=True)
 
     class Meta:
         model = Subject
@@ -495,6 +502,7 @@ class SubjectListSerializer(serializers.ModelSerializer):
             "assessment_component",
             "is_elective",
             "is_active",
+            "allocation_count",
         )
 
 

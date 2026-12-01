@@ -132,6 +132,16 @@ Create/update endpoints generally return a message and row ID:
 Archive endpoints return a message. Academic and attendance deletion is a soft
 archive, subject to lifecycle and relation blockers. Bulk actions, authentication,
 imports, and aggregate views have explicit response serializers.
+Program list and detail responses include read-only `subjectCount` and
+`batchCount` fields so clients can explain archive restrictions before submitting
+a delete request. These counts include inactive, non-archived records and exclude
+archived records, matching the server's archive guard.
+Batch responses similarly include `studentCount` and `semesterCount`; subject
+responses include `allocationCount` for their related classes. These read-only
+counts follow the same non-archived rule, including inactive dependencies.
+Student archiving disables the linked account in the same transaction after
+dependency checks succeed. A refused archive leaves the account and its history
+unchanged; successful account history identifies the acting user.
 
 Validation uses field-keyed errors. The exception handler converts model
 `ValidationError` to HTTP 400 and adds `success: false` to dictionary errors:

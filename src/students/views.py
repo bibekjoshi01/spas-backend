@@ -127,10 +127,11 @@ class StudentViewSet(AuthorityScopedMixin, BaseAcademicViewSet):
     @transaction.atomic
     def destroy(self, request, *args, **kwargs):
         student = self.get_object()
+        response = super().destroy(request, *args, **kwargs)
         student.user.is_active = False
-        student.user.updated_by = request.user
-        student.user.save(update_fields=["is_active", "updated_by", "updated_at"])
-        return super().destroy(request, *args, **kwargs)
+        student.user._history_user = request.user
+        student.user.save(update_fields=["is_active", "updated_at"])
+        return response
 
 
 class SemesterEnrollmentViewSet(AuthorityScopedMixin, BaseAcademicViewSet):

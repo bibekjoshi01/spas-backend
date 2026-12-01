@@ -57,6 +57,16 @@ superusers; tenant-wide administration uses the appropriate oversight endpoint.
 
 ## Authorization and isolation
 
+- [x] Program lists and details return distinct non-archived subject and
+  batch counts, including inactive children. The frontend must explain each
+  dependency and hide Archive while blocked; backend guards remain authoritative.
+- [x] Batch lists and details count non-archived students and semesters;
+  subject lists and details count non-archived classes. Inactive dependencies
+  still block removal, archived dependencies stop counting, and the frontend
+  shows only Close when blocked while empty records remain archivable.
+- [x] Student archiving disables the linked account with audit attribution only
+  after dependency guards pass; a refused archive preserves the account and its
+  history unchanged.
 - [x] Tenant middleware selects one schema before application queries run.
 - [x] `tests/test_tenant_resolution_api.py` covers the full middleware stack:
   the configured platform-host lookup works without a public domain record;
