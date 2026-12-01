@@ -58,6 +58,11 @@ superusers; tenant-wide administration uses the appropriate oversight endpoint.
 ## Authorization and isolation
 
 - [x] Tenant middleware selects one schema before application queries run.
+- [x] `tests/test_tenant_resolution_api.py` covers the full middleware stack:
+  the configured platform-host lookup works without a public domain record;
+  unknown college hosts and other unregistered platform routes stay blocked;
+  allowed origins receive CORS headers on errors and preflights, while untrusted
+  origins do not. Account profile requests still require authentication.
 - [x] Staff dashboards and attention queues require live attendance permission;
   the existing row-level authority checks still apply.
 - [x] The performance policy is readable by any signed-in staff account, because

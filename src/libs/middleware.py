@@ -5,6 +5,7 @@ from uuid import uuid4
 
 from django.conf import settings
 from django.http import JsonResponse
+from django_tenants.middleware.main import TenantMainMiddleware
 
 from .request_context import (
     reset_request_context,
@@ -13,6 +14,23 @@ from .request_context import (
 )
 
 access_logger = logging.getLogger("request_access")
+
+
+class TenantRoutingMiddleware(TenantMainMiddleware):
+    """Keep anonymous college discovery available on the configured platform host."""
+
+    def no_tenant_found(self, request, hostname):
+        if (
+            hostname == settings.PRIMARY_DOMAIN_SUFFIX.lower()
+            and request.path_info == "/api/v1/external/tenant-resolution"
+        ):
+            # The parent already selected the public schema before looking up
+            # the host. Only this anonymous, read-only route may skip a Domain
+            # record; unknown college hosts and protected routes still fail closed.
+            self.setup_url_routing(request, force_public=True)
+            return None
+
+        return super().no_tenant_found(request, hostname)
 
 
 class RequestContextMiddleware:

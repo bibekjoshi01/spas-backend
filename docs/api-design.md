@@ -35,6 +35,11 @@ dashboard is `/dashboard`. College Django admin is `/cms/`.
 throttled (120/minute per anonymous client). It returns only `{"exists": true}`
 or `false` for an active non-public college, including false for invalid slugs.
 The external route is included by both URL configurations.
+On the configured `PRIMARY_DOMAIN_SUFFIX` host, this lookup also works without
+a public `Domain` record. This exception applies only to the exact lookup path;
+other platform routes and every college hostname still require domain records.
+Allowed frontend origins receive CORS headers on routing errors as well as
+successful responses. Disallowed origins remain blocked by the browser.
 
 ## JSON and query parameters
 

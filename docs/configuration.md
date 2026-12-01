@@ -23,6 +23,11 @@ out of source control and shell transcripts.
 
 A host must both pass Django's allowed-host validation and match a tenant
 `Domain` row. Host allowlisting does not provision a college.
+The anonymous `/api/v1/external/tenant-resolution` lookup is the sole exception:
+on the exact `PRIMARY_DOMAIN_SUFFIX` hostname it can use the public schema
+without a `Domain` record. This does not enable internal APIs or dashboard
+routes on an unregistered host. Bootstrap the public domain normally for the
+control plane and health checks.
 
 ## Browser origins and HTTPS
 
@@ -37,6 +42,12 @@ A host must both pass Django's allowed-host validation and match a tenant
   disables it for local HTTP.
 - `SECURE_HSTS_PRELOAD`: normally defaults on outside DEBUG/tests, but the example
   environment sets it off. Enable preload only after reviewing the parent domain.
+
+For an API domain of `kayobadger.com.np` and frontend hosts such as
+`demo.app.kayobadger.com.np`, set `PRIMARY_DOMAIN_SUFFIX=kayobadger.com.np` and
+`FRONTEND_DOMAIN=app.kayobadger.com.np`. Include the frontend origin in
+`CORS_ALLOWED_ORIGINS`. The CORS middleware runs before tenant routing so an
+unknown-host 404 does not appear to the browser as an unexplained CORS failure.
 
 Production uses one year of HSTS with subdomains. Session and CSRF cookies are
 HTTP-only, host-only, and `SameSite=Lax`. `SESSION_COOKIE_SECURE` and

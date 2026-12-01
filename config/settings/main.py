@@ -136,8 +136,8 @@ INSTALLED_APPS = list(SHARED_APPS) + [app for app in TENANT_APPS if app not in S
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
-    "django_tenants.middleware.TenantMainMiddleware",
     "corsheaders.middleware.CorsMiddleware",
+    "src.libs.middleware.TenantRoutingMiddleware",
     "src.libs.middleware.RequestContextMiddleware",
     "src.libs.middleware.NoIndexMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
@@ -153,11 +153,11 @@ MIDDLEWARE = [
 ]
 
 if not DEBUG:
-    MIDDLEWARE.insert(2, "src.libs.middleware.BlockPostmanMiddleware")
+    MIDDLEWARE.insert(3, "src.libs.middleware.BlockPostmanMiddleware")
 
 if DEBUG and not TESTING:
     # Ensure debug toolbar middleware is active when running in DEBUG (and not testing)
-    MIDDLEWARE.insert(2, "debug_toolbar.middleware.DebugToolbarMiddleware")
+    MIDDLEWARE.insert(3, "debug_toolbar.middleware.DebugToolbarMiddleware")
 
 INTERNAL_IPS = ["127.0.0.1"]
 

@@ -130,7 +130,7 @@ The service accepts an `X-Request-ID` of up to 64 characters or generates one,
 returns it in the response, and logs it with schema, method, path, status, and
 duration. Development logs rotate in `logs/app.log`; production logs go to stdout
 as JSON. Correlate a failing client request by its response request ID and college
-host. Tenant-resolution failures occur before this context middleware and may
+host. Unknown-host routing failures occur before this context middleware and may
 need proxy/Django logs as well.
 
 For a 403, distinguish suspension, temporary-password policy, operation
