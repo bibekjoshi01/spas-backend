@@ -92,6 +92,21 @@ components plus separating spaces. Databases upgrading from older versions need
 `user.0013_widen_full_name` before writing longer names; current and history
 columns must both support them.
 
+Staff account lists default to non-archived accounts, including inactive ones.
+`GET /api/v1/internal/user-mod/users?is_archived=true` lists archived staff;
+`is_archived=false` selects current staff. Combine this with `is_active`, search,
+and pagination as needed. List and detail payloads include read-only `isArchived`
+and nullable `archivedAt`. Student identities remain excluded, including linked
+student accounts whose student role was removed.
+
+`POST /api/v1/internal/user-mod/users/{id}/restore` takes no body and requires
+`edit_user`. It restores an archived staff account by setting `isArchived=false`,
+`isActive=true`, and `archivedAt=null`, retaining roles, credentials, first-login
+requirements, and history. It returns a message. Normal detail, PATCH, and DELETE
+lookups continue to exclude archived accounts, regardless of query parameters.
+Student or non-archived targets return 404; superuser targets and conflicting
+current-account emails return 400. Refused restoration changes nothing.
+
 Staff dashboards and management attention reads require live `view_attendance`
 permission as well as the endpoint's authority/ownership scope.
 

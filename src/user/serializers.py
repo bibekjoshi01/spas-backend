@@ -247,6 +247,13 @@ class CurrentUserPatchSerializer(UserNameValidationMixin, serializers.ModelSeria
 # ------------------------------------------------------------------------------------
 
 
+class UserArchiveQuerySerializer(serializers.Serializer):
+    is_archived = serializers.BooleanField(
+        default=False,
+        help_text="List archived staff instead of current staff. Defaults to false.",
+    )
+
+
 class UserListSerializer(serializers.ModelSerializer):
     roles = UserRoleBriefSerializer(many=True, read_only=True)
 
@@ -265,11 +272,14 @@ class UserListSerializer(serializers.ModelSerializer):
             "alternate_phone_no",
             "photo",
             "is_active",
+            "is_archived",
+            "archived_at",
             "is_superuser",
             "roles",
             "date_joined",
             "last_login",
         )
+        read_only_fields = ("is_archived", "archived_at")
 
 
 class UserRetrieveSerializer(serializers.ModelSerializer):
@@ -291,12 +301,15 @@ class UserRetrieveSerializer(serializers.ModelSerializer):
             "alternate_phone_no",
             "photo",
             "is_active",
+            "is_archived",
+            "archived_at",
             "is_superuser",
             "roles",
             "permissions",
             "date_joined",
             "last_login",
         )
+        read_only_fields = ("is_archived", "archived_at")
 
     def get_permissions(self, obj) -> list[str]:
         return get_permissions_for_user(obj)

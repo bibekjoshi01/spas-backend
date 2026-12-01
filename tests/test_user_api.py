@@ -1,9 +1,10 @@
 """Auth flow and permission gating for the user module."""
 
+from django.utils import timezone
 from rest_framework import status
 from rest_framework_simplejwt.tokens import AccessToken, RefreshToken
 
-from src.user.models import User, UserRole
+from src.user.models import Permission, User, UserRole
 from tests.base import INTERNAL, TenantAPITestCase
 
 BASE = f"{INTERNAL}/user-mod"
@@ -577,3 +578,171 @@ class PermissionGatingTests(UserAPITestCase):
 
     def test_public_user_role_is_gone(self):
         assert not UserRole.objects.filter(codename="PUBLIC-USER").exists()
+
+
+class AccountArchiveTests(UserAPITestCase):
+    def archived_user(self, username="archived"):
+        user = self.make_user(username, "TEACHER")
+        user.is_archived = True
+        user.is_active = False
+        user.archived_at = timezone.now()
+        user.save()
+        return user
+
+    def test_listing_defaults_to_current_and_filters_archived_and_active_accounts(self):
+        active = self.make_user("active")
+        inactive = self.make_user("inactive")
+        inactive.is_active = False
+        inactive.save()
+        archived = self.archived_user()
+        self.authenticate_as_admin()
+        for params, expected in (
+            ({}, {self.admin.pk, active.pk, inactive.pk}),
+            ({"is_archived": "false"}, {self.admin.pk, active.pk, inactive.pk}),
+            ({"is_archived": "false", "is_active": "true"}, {self.admin.pk, active.pk}),
+            ({"is_archived": "false", "is_active": "false"}, {inactive.pk}),
+            ({"is_archived": "true"}, {archived.pk}),
+        ):
+            with self.subTest(params=params):
+                response = self.client.get(f"{BASE}/users", params)
+                assert response.status_code == 200, response.data
+                assert {row["id"] for row in response.data["results"]} == expected
+        payload = self.client.get(f"{BASE}/users", {"is_archived": "true"}).json()
+        assert payload["results"][0]["isArchived"] is True
+        assert payload["results"][0]["archivedAt"] is not None
+        detail = self.client.get(f"{BASE}/users/{active.pk}").json()
+        assert detail["isArchived"] is False
+        assert detail["archivedAt"] is None
+
+    def test_archived_list_retains_search_pagination_and_role_filters(self):
+        self.archived_user("leaver-one")
+        self.archived_user("leaver-two")
+        self.archived_user("unrelated")
+        self.authenticate_as_admin()
+        params = {"is_archived": "true", "search": "leaver", "limit": 1, "role": "teacher"}
+        first = self.client.get(f"{BASE}/users", params).data
+        second = self.client.get(f"{BASE}/users", {**params, "offset": 1}).data
+        assert first["count"] == second["count"] == 2
+        assert len(first["results"]) == len(second["results"]) == 1
+        assert first["results"][0]["id"] != second["results"][0]["id"]
+        assert self.client.get(f"{BASE}/users", {"is_archived": "invalid"}).status_code == 400
+
+    def test_archived_targets_cannot_be_read_edited_or_deleted_through_normal_routes(self):
+        user = self.archived_user()
+        self.authenticate_as_admin()
+        url = f"{BASE}/users/{user.pk}?is_archived=true"
+        assert self.client.get(url).status_code == 404
+        assert self.client.patch(url, {"isActive": True}, format="json").status_code == 404
+        assert self.client.delete(url).status_code == 404
+        user.refresh_from_db()
+        assert user.is_archived and not user.is_active
+
+    def test_restore_reenables_login_and_preserves_identity_roles_and_audit_history(self):
+        user = self.make_user("returning", "TEACHER")
+        user.last_login = timezone.now()
+        user.created_by = self.admin
+        user.save()
+        password_hash, last_login = user.password, user.last_login
+        roles = set(user.roles.values_list("pk", flat=True))
+        self.authenticate_as_admin()
+        assert self.client.delete(f"{BASE}/users/{user.pk}").status_code == 200
+        history_count = user.history.count()
+        result = self.client.post(f"{BASE}/users/{user.pk}/restore", format="json")
+        assert result.status_code == 200, result.data
+        user.refresh_from_db()
+        assert not user.is_archived and user.is_active and user.archived_at is None
+        assert user.password == password_hash and user.last_login == last_login
+        assert user.created_by_id == self.admin.pk
+        assert set(user.roles.values_list("pk", flat=True)) == roles
+        assert user.history.count() == history_count + 1
+        assert user.history.first().history_user_id == self.admin.pk
+        assert not user.history.first().is_archived
+        assert user.history.first().is_active
+        assert self.client.get(f"{BASE}/users/{user.pk}").status_code == 200
+        self.client.credentials()
+        assert self.login(user.username)["username"] == user.username
+
+    def test_restore_keeps_the_temporary_password_requirement(self):
+        user = self.archived_user()
+        user.must_change_password = True
+        user.save()
+        self.authenticate_as_admin()
+        assert self.client.post(f"{BASE}/users/{user.pk}/restore").status_code == 200
+        user.refresh_from_db()
+        assert user.must_change_password
+        self.client.credentials()
+        assert self.login(user.username)["must_change_password"] is True
+
+    def test_duplicate_email_refusal_preserves_archive_state_and_history(self):
+        user = self.archived_user()
+        other = self.make_user("replacement")
+        other.email = user.email.upper()
+        other.is_active = False
+        other.save()
+        timestamp, history_count = user.archived_at, user.history.count()
+        self.authenticate_as_admin()
+        response = self.client.post(f"{BASE}/users/{user.pk}/restore")
+        assert response.status_code == 400
+        assert "email" in response.data
+        user.refresh_from_db()
+        assert user.is_archived and not user.is_active and user.archived_at == timestamp
+        assert user.history.count() == history_count
+
+    def test_restore_requires_edit_user_rather_than_view_or_create_permissions(self):
+        for permission in ("view_user", "add_user", "edit_user"):
+            with self.subTest(permission=permission):
+                role = UserRole.objects.get(codename="TEACHER")
+                role.permissions.set([Permission.objects.get(codename=permission)])
+                caller = self.make_user(permission)
+                caller.roles.add(role)
+                target = self.archived_user(f"target-{permission}")
+                self.authenticate(caller.username)
+                response = self.client.post(f"{BASE}/users/{target.pk}/restore")
+                assert response.status_code == (200 if permission == "edit_user" else 403)
+                target.refresh_from_db()
+                assert target.is_archived is (permission != "edit_user")
+
+    def test_archived_list_and_restore_require_authorized_staff(self):
+        target = self.archived_user()
+        list_url = f"{BASE}/users?is_archived=true"
+        restore_url = f"{BASE}/users/{target.pk}/restore"
+        assert self.client.get(list_url).status_code == 401
+        assert self.client.post(restore_url).status_code == 401
+        for role in ("TEACHER", "DEPARTMENT-HEAD", "PROGRAM-COORDINATOR", "STUDENT"):
+            caller = self.make_user(role.lower(), role)
+            if role == "STUDENT":
+                self.client.force_authenticate(user=caller)
+            else:
+                self.authenticate(caller.username)
+            assert self.client.get(list_url).status_code == 403
+            assert self.client.post(restore_url).status_code == 403
+
+    def test_current_missing_student_and_superuser_targets_are_not_restored(self):
+        current = self.make_user("current")
+        student = self.archived_user("student")
+        student.roles.add(UserRole.objects.get(codename="STUDENT"))
+        admin = User.objects.create_superuser(
+            username="former-admin", email="former-admin@college.edu", password=self.password
+        )
+        admin.is_archived = True
+        admin.is_active = False
+        admin.save()
+        self.authenticate_as_admin()
+        assert self.client.post(f"{BASE}/users/{current.pk}/restore").status_code == 404
+        assert self.client.post(f"{BASE}/users/999999/restore").status_code == 404
+        assert self.client.post(f"{BASE}/users/{student.pk}/restore").status_code == 404
+        assert self.client.post(f"{BASE}/users/{admin.pk}/restore").status_code == 400
+        ids = {
+            row["id"] for row in self.client.get(f"{BASE}/users?is_archived=true").data["results"]
+        }
+        assert student.pk not in ids
+
+    def test_a_token_from_another_tenant_cannot_list_or_restore_archived_accounts(self):
+        target = self.archived_user()
+        token = AccessToken(self.authenticate_as_admin()["tokens"]["access"])
+        token["tenant_schema"] = "another_college"
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {token}")
+        assert self.client.get(f"{BASE}/users?is_archived=true").status_code == 401
+        assert self.client.post(f"{BASE}/users/{target.pk}/restore").status_code == 401
+        target.refresh_from_db()
+        assert target.is_archived

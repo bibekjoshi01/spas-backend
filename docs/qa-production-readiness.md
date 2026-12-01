@@ -134,6 +134,11 @@ superusers; tenant-wide administration uses the appropriate oversight endpoint.
 
 - [x] Student roll numbers are unique per batch and all-zero values are rejected.
 - [x] Registration numbers and active account emails are unique.
+- [x] Staff account lists support current, active/inactive, and archived filters.
+  Restoring requires `edit_user`, clears the archive timestamp, enables login,
+  retains credentials/roles and audit history, and refuses email conflicts.
+  Archived accounts remain unavailable to ordinary detail/edit/delete routes;
+  student identities remain excluded from staff listings and restoration.
 - [x] Students have one linked account, remain absent from staff account APIs,
   and receive a deterministic `{firstName}-{rollNumber}` username (with a suffix only
   when two students would otherwise receive the same username).
@@ -218,7 +223,7 @@ makeup overrides. Its BS/AD picker shares Academics' conversion and closure data
   as an A4 PDF without letterhead. Exports use authorized calendar responses,
   preserve Nepali text, exclude inactive entries, and paginate long event notes.
 
-## Internal evaluation sheets
+## Internal Evaluation Sheets
 
 - [x] College identity has tenant-local admin CRUD, soft archive, singleton
   constraints and attributed history. No college identity ID is accepted by exports.

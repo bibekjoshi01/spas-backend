@@ -1,11 +1,12 @@
 import logging
 
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django_filters.rest_framework import DjangoFilterBackend
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, extend_schema_view
 from rest_framework import generics, status
-from rest_framework.exceptions import PermissionDenied
+from rest_framework.decorators import action
+from rest_framework.exceptions import PermissionDenied, ValidationError
 from rest_framework.filters import OrderingFilter, SearchFilter
 from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
@@ -28,7 +29,7 @@ from src.user.password_reset import (
     send_password_reset_code,
     verify_password_reset_code,
 )
-from src.user.permissions import UserPermission, UserRolePermission
+from src.user.permissions import UserPermission, UserRestorePermission, UserRolePermission
 
 from .serializers import (
     ChangePasswordSerializer,
@@ -37,6 +38,7 @@ from .serializers import (
     PasswordResetRequestSerializer,
     PasswordResetVerifySerializer,
     PermissionCategorySerializer,
+    UserArchiveQuerySerializer,
     UserCreateSerializer,
     UserListSerializer,
     UserLoginSerializer,
@@ -211,12 +213,13 @@ class CurrentUserView(generics.GenericAPIView):
 # ------------------------------------------------------------------------------------
 
 
+@extend_schema_view(list=extend_schema(parameters=[UserArchiveQuerySerializer]))
 class UserViewSet(ModelViewSet):
     """CRUD for the people who can sign in to this college's workspace."""
 
     permission_classes = (UserPermission,)
     queryset = (
-        User.objects.filter(is_archived=False)
+        User.objects.filter(student_profile__isnull=True)
         .exclude(roles__codename="STUDENT")
         .prefetch_related("roles")
         .distinct()
@@ -236,12 +239,20 @@ class UserViewSet(ModelViewSet):
 
     def get_queryset(self):
         queryset = super().get_queryset()
+        archived = self.action == "restore"
+        if self.action == "list":
+            filters = UserArchiveQuerySerializer(data=self.request.query_params)
+            filters.is_valid(raise_exception=True)
+            archived = filters.validated_data["is_archived"]
+        queryset = queryset.filter(is_archived=archived)
         role = self.request.query_params.get("role")
         if role:
             queryset = queryset.filter(roles__codename=role.upper())
         return queryset.distinct()
 
     def get_serializer_class(self):
+        if self.action == "restore":
+            return MessageResponseSerializer
         if self.request.method == "POST":
             return UserCreateSerializer
         if self.request.method == "PATCH":
@@ -288,6 +299,38 @@ class UserViewSet(ModelViewSet):
         )
 
         return Response({"message": "User archived successfully."})
+
+    @extend_schema(request=None, responses=MessageResponseSerializer)
+    @action(detail=True, methods=["post"], permission_classes=[UserRestorePermission])
+    @transaction.atomic
+    def restore(self, request, *args, **kwargs):
+        target = self.get_object()
+        user = User.objects.select_for_update().get(pk=target.pk)
+        if user.is_superuser or user == request.user:
+            raise ValidationError({"detail": "This account cannot be restored here."})
+        if not user.is_archived:
+            raise ValidationError({"detail": "This account has already been restored."})
+
+        duplicate_message = (
+            "This email is already used by a current account. "
+            "Resolve the duplicate account before restoring this one."
+        )
+        if User.objects.filter(email__iexact=user.email, is_archived=False).exists():
+            raise ValidationError({"email": [duplicate_message]})
+
+        user.is_archived = False
+        user.is_active = True
+        user.archived_at = None
+        try:
+            with transaction.atomic():
+                user.save(update_fields=["is_archived", "is_active", "archived_at", "updated_at"])
+        except IntegrityError as error:
+            diagnostic = getattr(error.__cause__, "diag", None)
+            if getattr(diagnostic, "constraint_name", None) != "unique_email_active_user":
+                raise
+            raise ValidationError({"email": [duplicate_message]}) from error
+
+        return Response({"message": "User restored and activated successfully."})
 
 
 class UserRoleViewSet(ReadOnlyModelViewSet):

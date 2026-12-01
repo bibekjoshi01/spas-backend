@@ -5,6 +5,22 @@ from drf_spectacular.generators import SchemaGenerator
 
 
 class TenantOpenAPITests(SimpleTestCase):
+    def test_account_archive_filters_fields_and_restore_are_documented(self):
+        schema = SchemaGenerator(urlconf="config.tenant_urls").get_schema(public=True)
+        paths = schema["paths"]
+        listing = paths["/api/v1/internal/user-mod/users"]["get"]
+        archive_filter = next(p for p in listing["parameters"] if p["name"] == "is_archived")
+        assert archive_filter["schema"]["type"] == "boolean"
+        assert archive_filter["schema"]["default"] is False
+        restore = paths["/api/v1/internal/user-mod/users/{id}/restore"]["post"]
+        assert {"TenantJWTAuth": []} in restore["security"]
+        assert {} not in restore["security"]
+        assert "requestBody" not in restore
+        for name in ("UserList", "UserRetrieve"):
+            fields = schema["components"]["schemas"][name]["properties"]
+            assert fields["isArchived"]["readOnly"] is True
+            assert fields["archivedAt"]["readOnly"] is True
+
     def test_assignment_draft_documents_typed_request_response_and_auth(self):
         schema = SchemaGenerator(urlconf="config.tenant_urls").get_schema(public=True)
         operation = schema["paths"][

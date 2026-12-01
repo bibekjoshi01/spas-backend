@@ -19,3 +19,7 @@ class UserRolePermission(ModelPermission):
         "PATCH": "edit_user_role",
         "DELETE": "delete_user_role",
     }
+
+
+class UserRestorePermission(ModelPermission):
+    permission_map: ClassVar[dict[str, object]] = {"POST": "edit_user"}

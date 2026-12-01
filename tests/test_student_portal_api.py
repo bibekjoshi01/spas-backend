@@ -297,6 +297,19 @@ class CompleteStudentPortalTests(WorkflowTestCase):
             == 401
         )
 
+    def test_linked_student_stays_out_of_account_lists_and_restoration_without_student_role(self):
+        self.account.roles.clear()
+        self.authenticate_as_admin()
+        url = "/api/v1/internal/user-mod/users"
+        for archived in (False, True):
+            self.account.is_archived = archived
+            self.account.is_active = not archived
+            self.account.save()
+            response = self.client.get(url, {"is_archived": str(archived).lower()})
+            assert response.status_code == 200
+            assert self.account.pk not in {row["id"] for row in response.data["results"]}
+        assert self.client.post(f"{url}/{self.account.pk}/restore").status_code == 404
+
     def test_student_session_payload_hides_accidental_staff_authority(self):
         self.account.roles.add(UserRole.objects.get(codename="DEPARTMENT-HEAD"))
         self.account.is_superuser = True
