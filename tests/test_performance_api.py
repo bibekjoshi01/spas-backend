@@ -235,7 +235,7 @@ class EnrollmentTests(WorkflowTestCase):
 
         assert student.user is not None
         assert set(student.user.roles.values_list("codename", flat=True)) == {"STUDENT"}
-        assert student.user.check_password(student.roll_number)
+        assert not student.user.has_usable_password()
         assert student.user.must_change_password is True
 
         accounts = self.client.get(f"{INTERNAL}/user-mod/users?limit=0").json()["results"]
@@ -303,7 +303,7 @@ class StudentPortalTests(WorkflowTestCase):
         self.enroll_roster(then_teach=False)
         student = Student.objects.select_related("user").get(pk=self.students[0])
         assert student.user.username == "student1-01"
-        assert student.user.check_password("01")
+        assert not student.user.has_usable_password()
         assert student.user.must_change_password is True
 
         self.client.credentials()
@@ -323,7 +323,11 @@ class StudentPortalTests(WorkflowTestCase):
         assert enabled.status_code == status.HTTP_200_OK
 
         self.client.credentials()
-        login = self.login(student.user.username, "01")
+        # Set a private temporary credential to exercise the existing forced
+        # replacement gate independently of secure email-based onboarding.
+        student.user.set_password(self.password)
+        student.user.save(update_fields=("password",))
+        login = self.login(student.user.username)
         assert login["must_change_password"] is True
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {login['tokens']['access']}")
         portal_url = f"{PERFORMANCE}/student-portal/overview"
@@ -331,7 +335,7 @@ class StudentPortalTests(WorkflowTestCase):
 
         changed = self.client.post(
             f"{INTERNAL}/user-mod/account/change-password",
-            {"currentPassword": "01", "newPassword": "StudentPass!234"},
+            {"currentPassword": self.password, "newPassword": "StudentPass!234"},
             format="json",
         )
         assert changed.status_code == status.HTTP_200_OK
@@ -372,6 +376,8 @@ class StudentPortalTests(WorkflowTestCase):
     def test_non_studying_student_gets_an_actionable_login_error(self):
         self.enroll_roster(then_teach=False)
         student = Student.objects.select_related("user").get(pk=self.students[0])
+        student.user.set_password(self.password)
+        student.user.save(update_fields=("password",))
         StudentPortalConfiguration.objects.create(login_enabled=True, created_by=self.admin)
         student.status = "GRADUATED"
         student.save(update_fields=("status",))
@@ -379,7 +385,7 @@ class StudentPortalTests(WorkflowTestCase):
         self.client.credentials()
         response = self.client.post(
             f"{INTERNAL}/user-mod/account/login",
-            {"persona": student.user.username, "password": "01"},
+            {"persona": student.user.username, "password": self.password},
             format="json",
         )
 

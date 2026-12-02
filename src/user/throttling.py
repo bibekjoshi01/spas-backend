@@ -1,9 +1,17 @@
+from django.db import connection
 from rest_framework.response import Response
 from rest_framework.throttling import UserRateThrottle
 
 
-class LoginThrottle(UserRateThrottle):
-    rate = "20/minute"  # Specify the desired rate limit per hour
+class TenantAccountThrottle(UserRateThrottle):
+    def get_cache_key(self, request, view):
+        key = super().get_cache_key(request, view)
+        return f"{connection.schema_name}:{key}" if key is not None else None
+
+
+class LoginThrottle(TenantAccountThrottle):
+    scope = "account_login"
+    rate = "20/minute"
 
     def throttle_response(self, request, exception):
         message = "You have exceeded the maximum attempts."
@@ -12,7 +20,8 @@ class LoginThrottle(UserRateThrottle):
         return response
 
 
-class ForgetPasswordThrottle(UserRateThrottle):
+class ForgetPasswordThrottle(TenantAccountThrottle):
+    scope = "password_reset_request"
     rate = "5/hour"
 
     def throttle_response(self, request, exception):
@@ -22,5 +31,6 @@ class ForgetPasswordThrottle(UserRateThrottle):
         return response
 
 
-class PasswordResetAttemptThrottle(UserRateThrottle):
+class PasswordResetAttemptThrottle(TenantAccountThrottle):
+    scope = "password_reset_attempt"
     rate = "10/minute"

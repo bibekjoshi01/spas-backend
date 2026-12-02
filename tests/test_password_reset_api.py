@@ -45,6 +45,46 @@ class PasswordResetTests(UserAPITestCase):
         assert code not in reset_request.code_hash
         assert reset_request.expires_at > timezone.now()
 
+    def test_login_attempts_do_not_consume_the_password_reset_request_bucket(self):
+        user = self.make_user("student-setup", "TEACHER")
+        self.client.credentials()
+        for _ in range(6):
+            assert (
+                self.client.post(
+                    f"{BASE}/account/login",
+                    {"persona": user.username, "password": "WrongPassword!234"},
+                    format="json",
+                ).status_code
+                == 400
+            )
+        assert self.request_code(user.email).status_code == 200
+        assert mail.outbox[-1].to == [user.email]
+        for _ in range(4):
+            assert self.request_code(user.email).status_code == 200
+        assert self.request_code(user.email).status_code == 429
+
+    def test_account_throttle_keys_are_tenant_and_operation_specific(self):
+        from django.contrib.auth.models import AnonymousUser
+        from django_tenants.utils import schema_context
+        from rest_framework.test import APIRequestFactory
+
+        from src.user.throttling import (
+            ForgetPasswordThrottle,
+            LoginThrottle,
+            PasswordResetAttemptThrottle,
+        )
+
+        request = APIRequestFactory().post("/account/login", {})
+        request.user = AnonymousUser()
+        keys = {
+            throttle().get_cache_key(request, None)
+            for throttle in (LoginThrottle, ForgetPasswordThrottle, PasswordResetAttemptThrottle)
+        }
+        assert len(keys) == 3
+        with schema_context("public"):
+            public_key = LoginThrottle().get_cache_key(request, None)
+        assert public_key not in keys
+
     def test_request_does_not_reveal_whether_an_account_exists(self):
         existing = self.request_code("missing@college.edu")
         user = self.make_user("teacher1")

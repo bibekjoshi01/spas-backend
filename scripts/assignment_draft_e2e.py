@@ -74,6 +74,7 @@ try:
     from django.core.servers.basehttp import run
     from django.core.wsgi import get_wsgi_application
     from django.db import connections
+    from django.test import override_settings
     from django_tenants.utils import schema_context
 
     from src.academics.models import (
@@ -88,7 +89,10 @@ try:
     from src.user.models import User, UserRole
     from tenants.models import Domain, Tenant
 
-    settings.CACHES = {"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    cache_override = override_settings(
+        CACHES={"default": {"BACKEND": "django.core.cache.backends.locmem.LocMemCache"}}
+    )
+    cache_override.enable()
     settings.MIDDLEWARE = [
         middleware
         for middleware in settings.MIDDLEWARE

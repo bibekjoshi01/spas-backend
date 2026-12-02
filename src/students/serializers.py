@@ -196,7 +196,9 @@ class StudentCreateSerializer(AuditedModelSerializer):
         user = User.objects.create_user(
             username=username,
             email=email,
-            password=validated_data["roll_number"],
+            # Admission does not establish the student's identity. Password
+            # setup uses the existing email OTP flow before any first login.
+            password=None,
             first_name=validated_data["first_name"],
             middle_name=validated_data.get("middle_name", ""),
             last_name=validated_data["last_name"],
@@ -283,9 +285,7 @@ class StudentPatchSerializer(AuditedModelSerializer):
             user.username = build_student_username(
                 student.first_name, student.roll_number, exclude_user_id=user.pk
             )
-            user.set_password(student.roll_number)
-            user.must_change_password = True
-            update_fields.extend(("username", "password", "must_change_password"))
+            update_fields.append("username")
         user.email = student.email or f"{user.username}@student.local"
         user.save(update_fields=update_fields)
         return student

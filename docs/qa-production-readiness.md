@@ -17,6 +17,71 @@ student's active subject enrollments and normalize configured weights over only
 the parameters that have recorded evidence. The attendance requirement that
 decides eligibility is a per-tenant setting rather than a fixed 75%.
 
+## Engineering hardening and repeatable checks — 2 December 2026
+
+The JSON vendor client API now has authorized list/retrieve/edit regressions,
+in addition to the separate HTML vendor pages. Student onboarding uses verified
+email setup rather than roll-number passwords. Login, reset requests and reset
+verification use separate tenant-scoped throttle buckets; one operation cannot
+exhaust another operation's allowance.
+
+Independent aggregate subqueries avoid multiplying class enrollments by all
+attendance records when calculating class headline counts. The reporting
+regression uses 500 students, 50 sessions and 25,000 attendance records, checks
+the independently expected 90% attendance, and imposes a generous five-second
+SQL statement budget to catch the former multiplied join. Local browser
+workflow timing is a regression baseline, not a production capacity claim.
+
+`make test` now collects coverage from `src`, `control_plane` and `tenants` and
+enforces the configured 80% threshold. Optional parallel execution preserves
+the real password hashers and gives each worker an independent test database:
+`make test PYTEST_ARGS='-n 4 --dist loadscope'`. `make audit` checks the dependency
+requirements. Security dependency changes retain the Django 5.2 LTS family.
+DRF's list-error compatibility setting preserves existing nested row errors;
+its deprecation warning must be resolved through a coordinated API/client
+contract change before upgrading to DRF 3.20.
+
+Frontend `yarn verify:release` runs the static checks/build, sequential browser
+suites, real-HTTP failure checks, accessibility scans, the real academic workflow
+and AI draft E2E. The academic workflow creates and drops its own local database,
+keeps email in a temporary mailbox, verifies preview/commit boundaries, exercises
+attendance and marks, and checks student peer denials and live revocation.
+It does not validate SMTP delivery or contact real students/providers.
+
+Still required for business sign-off: supported real Android/iOS/Safari devices,
+manual screen-reader/zoom/keyboard review, academic-owner acceptance of official
+calculations and report samples, and an agreed production-volume/latency target.
+Concurrent retry checks prove idempotence/atomicity; they do not provide
+optimistic stale-form conflict detection. Conflicting authorized edits retain
+the existing last-committed-write behavior and correction history.
+
+Local verification for this hardening candidate:
+
+- Full backend run: **438 passed, 26 subtests passed**, **85.68% line coverage**
+  across the configured application packages. Five expected warnings document
+  DRF's temporary list-error compatibility setting.
+- Django system check and model/migration drift check passed; migration plan
+  inspected without applying changes to the configured application database.
+  Ruff lint/format and mypy passed. Mypy still uses the repository's relaxed
+  configuration and does not universally check untyped function bodies.
+- Frontend verify/build and all ten browser suites passed, including **24**
+  accessibility scans across phone/desktop and light/dark. Academic workflow
+  and AI draft E2E passed against disposable local Django/PostgreSQL databases;
+  the AI provider was an HTTP stand-in and email used a temporary mailbox.
+- The 500-student/25,000-attendance-record report previously exceeded the
+  30-second client deadline. After the query fix, five local reads took
+  **1.445–2.290 seconds**, producing a 324,425-byte JSON response. These timings
+  include concurrent local QA work and do not establish a production SLA.
+- The complete frontend dependency audit and the 126-package local Python
+  environment audit reported **zero known advisories** for the checked versions.
+  XLSX write/read also preserved leading-zero rolls, Unicode, numeric marks and
+  literal formula-looking strings after the UUID security override.
+
+The new migration is `students.0010_retire_temporary_student_passwords`. Existing
+private student passwords remain valid; temporary/unclaimed identities require
+verified-email setup. No production migration, deployment, or live-user data
+change was performed during this verification.
+
 ## Optional AI assignment drafting
 
 The backend and frontend support teacher-reviewed, unsaved assignment drafting
@@ -146,8 +211,14 @@ superusers; tenant-wide administration uses the appropriate oversight endpoint.
 - [x] Students have one linked account, remain absent from staff account APIs,
   and receive a deterministic `{firstName}-{rollNumber}` username (with a suffix only
   when two students would otherwise receive the same username).
-- [x] Initial roll-number passwords are hashed, require replacement before any
-  portal data is readable, and password changes rotate access and refresh tokens.
+- [x] New student accounts have unusable passwords. Initial setup reuses the
+  expiring, single-use email OTP password-reset contract; a public roll number
+  cannot claim an account. Missing student email addresses never receive codes
+  at the generated `student.local` alias. Existing private passwords survive
+  admission identity corrections.
+- [x] `students.0010_retire_temporary_student_passwords` retires temporary student
+  credentials and their existing JWT password fingerprints. Established private
+  passwords are preserved. Reversal never restores a predictable password.
 - [x] Staff accounts created with temporary passwords require replacement at
   first sign-in. Login/profile flags drive the shared initial-password screen;
   pending accounts cannot access staff features, even with a superuser flag.

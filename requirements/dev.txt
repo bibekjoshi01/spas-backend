@@ -1,11 +1,13 @@
 -r base.txt
 
 # Testing Tools
-pytest==9.0.2
-pypdf==6.10.2
+pytest==9.0.3
+pypdf==6.21.4
 pytest-django
 pytest-asyncio
 pytest-cov
+pytest-xdist==3.8.0
+pip-audit==2.10.1
 factory-boy
 faker
 # Code Quality
@@ -15,5 +17,7 @@ mypy==2.1.0
 django-stubs
 django-stubs-ext
 pre_commit==4.5.1
+virtualenv>=21.15.14,<22
+filelock>=4.3.2,<5
 # Debugging
 django-debug-toolbar

@@ -66,6 +66,35 @@ class AnalyticsTests(WorkflowTestCase):
             },
         )
 
+    def test_reporting_volume_counts_without_join_amplification(self):
+        from django.db import connection
+
+        from scripts.qa_fixtures import seed_reporting_volume
+        from src.academics.models import Batch, BatchSemester
+
+        seed_reporting_volume(
+            Batch.objects.get(pk=self.batch),
+            BatchSemester.objects.get(pk=self.semester),
+            self.allocation,
+            self.admin,
+        )
+        self.as_teacher()
+        # A generous per-statement budget catches a multiplied multi-relation
+        # join without treating this developer machine as a capacity benchmark.
+        with connection.cursor() as cursor:
+            cursor.execute("SET LOCAL statement_timeout = '5000ms'")
+        response = self.client.get(f"{PERFORMANCE}/analytics/classes/{self.allocation}/students")
+        assert response.status_code == 200
+        rows = response.json()
+        assert len(rows) == 500
+        assert all(row["attendance"]["held"] == 50 for row in rows)
+        assert all(row["attendance"]["attended"] == 45 for row in rows)
+        assert all(row["attendance"]["percentage"] == 90.0 for row in rows)
+        summaries = self.client.get(f"{PERFORMANCE}/analytics/classes").json()
+        summary = next(row for row in summaries if row["allocation"] == self.allocation)
+        assert summary["studentCount"] == 500
+        assert summary["classesHeld"] == 50
+
     def test_class_summary_reports_roster_and_attendance(self):
         enrollments = self.enroll_roster()
         self.record_day(enrollments, "2026-01-09", ["PRESENT", "PRESENT", "ABSENT"])

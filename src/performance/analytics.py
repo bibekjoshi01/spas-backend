@@ -122,26 +122,41 @@ def schedule_ordered(queryset):
 
 
 def annotated_allocations():
+    # These relations are independent. Joining enrollments, sessions and
+    # records together multiplies rows (500 students x 25,000 marks) before
+    # DISTINCT can recover the counts. Scalar grouped subqueries preserve the
+    # same counts without constructing that Cartesian intermediate result.
+    def related_count(queryset, allocation_field):
+        return Coalesce(
+            Subquery(
+                queryset.order_by()
+                .values(allocation_field)
+                .annotate(total=Count("pk"))
+                .values("total")
+            ),
+            Value(0),
+        )
+
     return (
         SubjectAllocation.objects.filter(is_archived=False)
         .select_related("subject__program", "teacher", "batch_semester__batch")
         .annotate(
-            student_count=Count(
-                "enrollments", filter=Q(enrollments__is_archived=False), distinct=True
+            student_count=related_count(
+                SubjectEnrollment.objects.filter(allocation_id=OuterRef("pk"), is_archived=False),
+                "allocation_id",
             ),
-            classes_held=Count(
-                "attendance_sessions",
-                filter=Q(attendance_sessions__is_archived=False),
-                distinct=True,
+            classes_held=related_count(
+                AttendanceSession.objects.filter(allocation_id=OuterRef("pk"), is_archived=False),
+                "allocation_id",
             ),
-            attended_records=Count(
-                "attendance_sessions__records",
-                filter=Q(
-                    attendance_sessions__is_archived=False,
-                    attendance_sessions__records__is_archived=False,
-                    attendance_sessions__records__status__in=ATTENDED_STATUSES,
+            attended_records=related_count(
+                AttendanceRecord.objects.filter(
+                    session__allocation_id=OuterRef("pk"),
+                    session__is_archived=False,
+                    is_archived=False,
+                    status__in=ATTENDED_STATUSES,
                 ),
-                distinct=True,
+                "session__allocation_id",
             ),
         )
     )

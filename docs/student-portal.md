@@ -75,7 +75,7 @@ initial password and account lifecycle as every other student portal read.
 
 Every portal request requires a live active, non-archived STUDENT role, an active
 non-archived linked account and student who is STUDYING, an enabled tenant login
-policy, and a replaced initial password. Staff/superusers have no student portal
+policy, and a private password. Staff/superusers have no student portal
 bypass. Linked student identities stay excluded from staff permissions and profile
 mutation even when the STUDENT role is removed or staff flags are attached.
 Login, refresh, and session-profile reads recheck that identity/policy. Student
@@ -90,6 +90,19 @@ response. All portal responses use `Cache-Control: private, no-store`; existing
 frontend account-boundary handling clears cached data when the account changes.
 
 ## Deployment and verification
+
+New admissions and imports create an unusable password. Students open **Set Up
+or Reset Password**, enter their username or recorded email, verify the emailed
+six-digit code, and choose a private password. The existing request/verify/confirm
+password-reset endpoints are unchanged. Codes expire after ten minutes, are
+attempt-limited, and can be consumed only once. Without a recorded email, the
+student must contact the college to add one; admission itself still permits an
+empty email. The request response stays generic for missing/disabled identities.
+
+`students.0010_retire_temporary_student_passwords` invalidates temporary student
+credentials (including old roll-number defaults and associated JWTs) while
+preserving established private passwords. Review and apply it through the normal
+tenant migration process; do not restore those weak credentials on rollback.
 
 Assignment resources require `performance.0010_assignment_description_and_more`.
 Existing assignments receive an empty document. Use the normal backup/tenant

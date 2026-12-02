@@ -289,6 +289,9 @@ PRIVATE_MEDIA_ROOT = Path(os.getenv("PRIVATE_MEDIA_ROOT", str(BASE_DIR / "privat
 # REST FRAMEWORK
 # ------------------------------------------------------------------------------
 REST_FRAMEWORK = {
+    # Preserve SPAS's existing indexed-array validation errors when upgrading
+    # DRF 3.18; clients attach each nested error to the corresponding input row.
+    "LIST_SERIALIZER_ERRORS_AS_DICT": False,
     "DEFAULT_AUTHENTICATION_CLASSES": (
         "src.libs.auth.TenantJWTAuthentication",
         "rest_framework.authentication.SessionAuthentication",

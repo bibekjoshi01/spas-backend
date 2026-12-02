@@ -26,7 +26,13 @@ INVALID_CODE_MESSAGE = "The verification code is invalid or has expired. Request
 
 
 def find_recoverable_user(persona: str) -> User | None:
-    return User.objects.find_by_persona(persona, active_only=True)
+    user = User.objects.find_by_persona(persona, active_only=True)
+    student = getattr(user, "student_profile", None)
+    # Imported/admitted students may have no contact address yet. Never send
+    # setup codes to the system-generated, undeliverable student.local alias.
+    if student is not None and (not student.email or not student.is_active or student.is_archived):
+        return None
+    return user
 
 
 @transaction.atomic

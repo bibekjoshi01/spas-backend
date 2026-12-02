@@ -1,4 +1,6 @@
-.PHONY: lint type test ci install check
+.PHONY: lint type test ci install check audit
+
+PYTEST_ARGS ?=
 
 install:
 	pip install -r requirements/dev.txt
@@ -15,11 +17,14 @@ check:
 	python manage.py makemigrations --check --dry-run
 
 test:
-	pytest
+	pytest $(PYTEST_ARGS) --cov --cov-report=term-missing:skip-covered --cov-report=xml
+
+audit:
+	python -m pip_audit -r requirements/dev.txt --progress-spinner off
 
 ci:
 	ruff check .
 	ruff format --check .
 	mypy .
 	$(MAKE) check
-	pytest
+	$(MAKE) test

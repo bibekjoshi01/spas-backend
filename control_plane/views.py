@@ -211,7 +211,8 @@ class TenantViewset(ModelViewSet):
         return super().get_serializer_class()
 
     def get_queryset(self):
-        raise ValueError("Hey bibek")
+        if getattr(self, "swagger_fake_view", False):
+            return Tenant.objects.none()
         queryset = (
             Tenant.objects.exclude(schema_name="public")
             .prefetch_related("domains")

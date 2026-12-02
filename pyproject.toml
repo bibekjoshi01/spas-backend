@@ -68,7 +68,7 @@ strict_settings = true
 strict_model_abstract_attrs = true
 
 [tool.coverage.run]
-source = ["app"]
+source = ["src", "control_plane", "tenants"]
 omit = ["*/migrations/*", "*/tests/*"]
 
 [tool.coverage.report]
