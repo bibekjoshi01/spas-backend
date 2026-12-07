@@ -17,17 +17,6 @@ The backend supports:
 - Management reports, academic calendars, and internal evaluation sheets.
 - A dedicated student portal with personal academic records and private resource downloads.
 
-## Start here
-
-Read the [documentation index](docs/README.md) for the full engineering guide.
-
-- [Local development](docs/development.md): dependencies, setup, tests, and troubleshooting.
-- [Architecture](docs/architecture.md): runtime boundaries and request flow.
-- [Domain model](docs/domain-model.md): academic relationships and lifecycle rules.
-- [Authorization](docs/authorization.md): permissions, authority, and student isolation.
-- [API conventions](docs/api-design.md): routes, payloads, pagination, and errors.
-- [Operations](docs/deployment.md): configuration, migrations, backups, and health checks.
-
 ## Run locally with Docker
 
 The [Docker walkthrough](docs/docker.md) explains images, containers, networking,
@@ -36,8 +25,7 @@ storage, and the exact Demo College setup. Use `compose.yaml` for development;
 
 ## Run locally without Docker
 
-Use Python 3.12, PostgreSQL, and Redis. CI runs PostgreSQL 16. The frontend is
-maintained in the separate [spas-frontend repository](https://github.com/bibekjoshi01/spas-frontend).
+Use Python 3.12, PostgreSQL, and Redis. CI runs PostgreSQL 16.
 
 From the repository root, with PostgreSQL and Redis running:
 
@@ -46,7 +34,7 @@ python3.12 -m venv venv
 source venv/bin/activate
 pip install -r requirements/dev.txt
 cp .env.example .env
-createdb operon_db
+createdb spas_db
 ```
 
 Set the database credentials in `.env`, then provision the public host and a
@@ -76,9 +64,6 @@ teachers. Use these credentials only for disposable local data.
 applies migrations, and **reactivates a suspended college**. `create_platform_user`
 creates a new account and is not an idempotent setup command.
 
-See [development](docs/development.md) for frontend setup, demo data, and common
-setup failures. See [configuration](docs/configuration.md) for runtime settings.
-
 ## Verify changes
 
 ```bash
@@ -89,7 +74,6 @@ python manage.py migrate --plan
 
 `make ci` runs lint, formatting checks, type checks, Django checks, migration
 consistency, and pytest. Tests require PostgreSQL; their cache uses an in-memory
-backend. Production migrations follow the reviewed
-[deployment procedure](docs/deployment.md#database-migrations).
+backend.
 
 Contribution expectations are in [CONTRIBUTING.md](CONTRIBUTING.md).
