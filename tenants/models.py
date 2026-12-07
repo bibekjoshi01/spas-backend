@@ -28,11 +28,15 @@ class Tenant(TenantMixin):
         return self.name
 
     def activate(self):
+        if self.is_active and self.activated_at is not None:
+            return
         self.is_active = True
         self.activated_at = timezone.now()
         self.save(update_fields=["is_active", "activated_at"])
 
     def suspend(self):
+        if not self.is_active and self.suspended_at is not None:
+            return
         self.is_active = False
         self.suspended_at = timezone.now()
         self.save(update_fields=["is_active", "suspended_at"])

@@ -1,21 +1,29 @@
 import json
-from datetime import timedelta
+import logging
+from contextlib import contextmanager
 from functools import wraps
 
 from django.conf import settings
 from django.contrib.auth import get_user_model
+from django.core.exceptions import PermissionDenied
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.core.paginator import Paginator
-from django.db import transaction
-from django.http import HttpResponse
+from django.db import IntegrityError, transaction
+from django.db.models import Q
+from django.http import Http404, HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.template.loader import render_to_string
 from django.urls import reverse
 from django.utils import timezone
+from django.utils.http import url_has_allowed_host_and_scheme, urlencode
+from django.views.decorators.cache import never_cache
+from django.views.decorators.csrf import csrf_protect
 from django.views.decorators.http import require_POST
 from django_tenants.utils import schema_context
 from drf_spectacular.utils import extend_schema
 from rest_framework import status
 from rest_framework.decorators import action
+from rest_framework.exceptions import APIException, ValidationError
 from rest_framework.generics import CreateAPIView
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
@@ -34,16 +42,59 @@ from control_plane.serializers import (
     TenantUserListSerializer,
     TenantUserPatchSerializer,
     TenantUserRetrieveSerializer,
+    prepare_platform_user_audit,
 )
 from control_plane.throttling import PlatformAdminThrottle
+from src.user.constants import STUDENT_ROLE
 from src.user.throttling import LoginThrottle
-from tenants.models import Domain, Tenant
+from tenants.models import Tenant
+from tenants.provisioning import initialize_tenant
 
 User = get_user_model()
+logger = logging.getLogger(__name__)
 
 
-def _tenant_domain_name(subdomain):
-    return f"{subdomain}.{settings.PRIMARY_DOMAIN_SUFFIX}"
+class ClientProvisioningFailed(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = (
+        "Client setup failed and was rolled back. No new client was saved. "
+        "Please ask your administrator to check the server logs before trying again."
+    )
+    default_code = "client_provisioning_failed"
+
+
+class ClientUserSaveFailed(APIException):
+    status_code = status.HTTP_503_SERVICE_UNAVAILABLE
+    default_detail = (
+        "The user could not be saved and the changes were rolled back. "
+        "Please ask your administrator to check the server logs before trying again."
+    )
+    default_code = "client_user_save_failed"
+
+
+@contextmanager
+def _client_user_write(tenant):
+    try:
+        with schema_context(tenant.schema_name), transaction.atomic():
+            yield
+    except (APIException, DjangoValidationError, Http404, PermissionDenied):
+        raise
+    except IntegrityError:
+        logger.exception("Client user constraint conflict", extra={"client_id": tenant.pk})
+        raise ValidationError(
+            {
+                "detail": "A user record conflicts with this change. Check the username and email, then refresh before retrying."
+            }
+        ) from None
+    except Exception:
+        logger.exception("Client user save failed", extra={"client_id": tenant.pk})
+        raise ClientUserSaveFailed() from None
+
+
+def _get_client(pk):
+    return get_object_or_404(
+        Tenant.objects.exclude(schema_name="public").prefetch_related("domains"), pk=pk
+    )
 
 
 def _primary_platform_user(request):
@@ -67,7 +118,7 @@ def _tenant_queryset(request):
     status_filter = request.GET.get("status", "").strip()
 
     if query:
-        queryset = queryset.filter(name__icontains=query)
+        queryset = queryset.filter(Q(name__icontains=query) | Q(subdomain__icontains=query))
 
     if status_filter == "active":
         queryset = queryset.filter(is_active=True)
@@ -83,7 +134,9 @@ def _tenant_stats(tenant_queryset):
         "active": tenant_queryset.filter(is_active=True).count(),
         "suspended": tenant_queryset.filter(is_active=False).count(),
         "recent": tenant_queryset.filter(
-            created_at__gte=timezone.now() - timedelta(days=30)
+            created_at__gte=timezone.localtime().replace(
+                day=1, hour=0, minute=0, second=0, microsecond=0
+            )
         ).count(),
     }
 
@@ -95,21 +148,57 @@ def _tenant_querystring(request):
     return f"?{querystring}" if querystring else ""
 
 
-def _tenant_user_queryset(tenant):
+def _client_users_queryset():
+    return User.objects.filter(is_archived=False).exclude(roles__codename=STUDENT_ROLE)
+
+
+def _tenant_user_queryset(tenant, request=None):
     with schema_context(tenant.schema_name):
-        return list(
-            User.objects.all().order_by(
+        users = _client_users_queryset()
+        if request:
+            query = request.GET.get("q", "").strip()
+            if query:
+                users = users.filter(
+                    Q(username__icontains=query)
+                    | Q(email__icontains=query)
+                    | Q(first_name__icontains=query)
+                    | Q(last_name__icontains=query)
+                )
+            status_filter = request.GET.get("status", "")
+            if status_filter in ("active", "disabled"):
+                users = users.filter(is_active=status_filter == "active")
+        paginator = Paginator(
+            users.order_by(
                 "-is_superuser",
                 "-is_staff",
                 "-is_active",
                 "username",
-            )
+            ),
+            10,
         )
+        page = paginator.get_page(request.GET.get("page", 1) if request else 1)
+        page.object_list = list(page.object_list)
+        return page
+
+
+def _user_directory_context(request, tenant):
+    page = _tenant_user_queryset(tenant, request)
+    return {
+        "tenant": tenant,
+        "users": page.object_list,
+        "page_obj": page,
+        "query": request.GET.get("q", "").strip(),
+        "status_filter": request.GET.get("status", ""),
+        "directory_querystring": _tenant_querystring(request),
+        "page_summary": f"Showing {page.start_index()}-{page.end_index()} of {page.paginator.count} users"
+        if page.paginator.count
+        else "No users to show",
+    }
 
 
 def _tenant_user_stats(tenant):
     with schema_context(tenant.schema_name):
-        queryset = User.objects.all()
+        queryset = _client_users_queryset()
         return {
             "total": queryset.count(),
             "active": queryset.filter(is_active=True).count(),
@@ -128,6 +217,11 @@ def _render_tenant_form(request, form, api_url, api_method, success_message):
             "api_method": api_method,
             "success_message": success_message,
             "is_edit": bool(form.instance and form.instance.pk),
+            "provisioning_fields": [
+                form[name]
+                for name in ("university_name", "admin_username", "admin_email", "admin_password")
+                if name in form.fields
+            ],
         },
     )
 
@@ -145,6 +239,39 @@ def _render_user_form(request, tenant, form, api_url, api_method, success_messag
             "is_edit": bool(form.instance and form.instance.pk),
         },
     )
+
+
+def _attach_form_errors(form, errors):
+    for field, messages in errors.items():
+        form.add_error(
+            field if field in form.fields else None,
+            [str(message) for message in messages] if isinstance(messages, list) else str(messages),
+        )
+
+
+def _save_user_form(request, tenant, form, instance=None):
+    """Legacy HTML submissions use the same scoped validation as the JSON API."""
+    data = form.cleaned_data.copy()
+    if not data.get("password"):
+        data.pop("password", None)
+    serializer_class = TenantUserPatchSerializer if instance else TenantUserCreateSerializer
+    serializer = serializer_class(instance, data=data, context={"request": request})
+    if not serializer.is_valid():
+        _attach_form_errors(form, serializer.errors)
+        return None
+    try:
+        with _client_user_write(tenant):
+            user = serializer.save()
+            if instance is None:
+                initialize_tenant(tenant, user)
+            return user
+    except APIException as exc:
+        form.add_error(None, str(exc.detail))
+    except DjangoValidationError as exc:
+        _attach_form_errors(
+            form, exc.message_dict if hasattr(exc, "message_dict") else {"__all__": exc.messages}
+        )
+    return None
 
 
 def _render_tenant_row(request, tenant):
@@ -229,7 +356,7 @@ class TenantViewset(ModelViewSet):
         status_filter = self.request.query_params.get("status", "").strip()
 
         if query:
-            queryset = queryset.filter(name__icontains=query)
+            queryset = queryset.filter(Q(name__icontains=query) | Q(subdomain__icontains=query))
 
         if status_filter == "active":
             queryset = queryset.filter(is_active=True)
@@ -242,16 +369,43 @@ class TenantViewset(ModelViewSet):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)
 
-        with transaction.atomic():
+        try:
             tenant = serializer.save()
+        except (ValidationError, DjangoValidationError):
+            raise
+        except IntegrityError:
+            # Another request may have claimed the name/domain since validation.
+            # The provisioning savepoint has rolled back, so recheck safely.
+            self.get_serializer(data=request.data).is_valid(raise_exception=True)
+            logger.exception(
+                "Client provisioning constraint failure",
+                extra={"subdomain": serializer.validated_data["subdomain"]},
+            )
+            raise ClientProvisioningFailed() from None
+        except Exception:
+            # Provisioning owns its transaction; this boundary reports an
+            # unexpected failure without returning a raw HTML 500 page.
+            logger.exception(
+                "Client provisioning failed",
+                extra={"subdomain": serializer.validated_data["subdomain"]},
+            )
+            raise ClientProvisioningFailed() from None
 
         out_serializer = TenantRetrieveSerializer(tenant, context={"request": request})
         headers = self.get_success_headers(out_serializer.data)
         return Response(out_serializer.data, status=status.HTTP_201_CREATED, headers=headers)
 
-    @transaction.atomic
     def update(self, request, *args, **kwargs):
-        return super().update(request, *args, **kwargs)
+        try:
+            with transaction.atomic():
+                return super().update(request, *args, **kwargs)
+        except IntegrityError:
+            logger.exception("Client update constraint conflict")
+            raise ValidationError(
+                {
+                    "detail": "Another client uses this name or domain. Refresh the directory and check your changes."
+                }
+            ) from None
 
     @extend_schema(request=None)
     @action(detail=True, methods=["post"])
@@ -287,7 +441,7 @@ class TenantUserViewset(ModelViewSet):
         if getattr(self, "swagger_fake_view", False):
             return User.objects.none()
 
-        queryset = User.objects.filter(is_staff=True).order_by(
+        queryset = _client_users_queryset().order_by(
             "-is_superuser",
             "-is_staff",
             "-is_active",
@@ -301,7 +455,12 @@ class TenantUserViewset(ModelViewSet):
         status_filter = self.request.query_params.get("status", "").strip()
 
         if query:
-            queryset = queryset.filter(username__icontains=query)
+            queryset = queryset.filter(
+                Q(username__icontains=query)
+                | Q(email__icontains=query)
+                | Q(first_name__icontains=query)
+                | Q(last_name__icontains=query)
+            )
 
         if status_filter == "active":
             queryset = queryset.filter(is_active=True)
@@ -324,7 +483,8 @@ class TenantUserViewset(ModelViewSet):
     def perform_create(self, serializer):
         tenant = self.get_tenant()
         with schema_context(tenant.schema_name):
-            serializer.save()
+            user = serializer.save()
+            initialize_tenant(tenant, user)
 
     def perform_update(self, serializer):
         tenant = self.get_tenant()
@@ -343,12 +503,12 @@ class TenantUserViewset(ModelViewSet):
 
     def create(self, request, *args, **kwargs):
         tenant = self.get_tenant()
-        with schema_context(tenant.schema_name):
+        with _client_user_write(tenant):
             return super().create(request, *args, **kwargs)
 
     def update(self, request, *args, **kwargs):
         tenant = self.get_tenant()
-        with schema_context(tenant.schema_name):
+        with _client_user_write(tenant):
             return super().update(request, *args, **kwargs)
 
     def partial_update(self, request, *args, **kwargs):
@@ -394,19 +554,25 @@ class LoginAPIView(CreateAPIView):
 
 
 def platform_admin_required(view_func):
+    @never_cache
     @wraps(view_func)
     def _wrapped(request, *args, **kwargs):
         if _primary_platform_user(request) is None:
             login_url = reverse("login")
-            return redirect(f"{login_url}?next={request.get_full_path()}")
+            return redirect(f"{login_url}?{urlencode({'next': request.get_full_path()})}")
 
         return view_func(request, *args, **kwargs)
 
     return _wrapped
 
 
+@never_cache
 def accounts_login_page(request):
     next_url = request.GET.get("next", "/dashboard")
+    if not url_has_allowed_host_and_scheme(
+        next_url, allowed_hosts={request.get_host()}, require_https=request.is_secure()
+    ):
+        next_url = "/dashboard"
 
     if _primary_platform_user(request):
         return redirect(next_url)
@@ -414,6 +580,9 @@ def accounts_login_page(request):
     return render(request, "control_plane/login.html", {"next": next_url})
 
 
+@require_POST
+@csrf_protect
+@never_cache
 def accounts_logout(request):
     response = redirect("login")
     response.delete_cookie(PLATFORM_JWT_COOKIE, path="/")
@@ -463,7 +632,7 @@ def dashboard_page(request):
 
 @platform_admin_required
 def tenant_detail_page(request, pk):
-    tenant = get_object_or_404(Tenant.objects.prefetch_related("domains"), pk=pk)
+    tenant = _get_client(pk)
     user_stats = _tenant_user_stats(tenant)
     return render(
         request,
@@ -491,7 +660,7 @@ def tenant_create(request):
 
 @platform_admin_required
 def tenant_edit(request, pk):
-    tenant = get_object_or_404(Tenant, pk=pk)
+    tenant = _get_client(pk)
     form = TenantForm(instance=tenant)
 
     return _render_tenant_form(
@@ -506,29 +675,22 @@ def tenant_edit(request, pk):
 @platform_admin_required
 @require_POST
 def tenant_update(request, pk):
-    tenant = get_object_or_404(Tenant, pk=pk)
-    previous_active = tenant.is_active
-    previous_subdomain = tenant.subdomain
+    tenant = _get_client(pk)
     form = TenantForm(request.POST, instance=tenant)
     if form.is_valid():
-        with transaction.atomic():
-            tenant = form.save(commit=False)
-            tenant.save()
-
-            if previous_subdomain != tenant.subdomain:
-                Domain.objects.update_or_create(
-                    tenant=tenant,
-                    is_primary=True,
-                    defaults={"domain": _tenant_domain_name(tenant.subdomain)},
+        serializer = TenantPatchSerializer(_get_client(pk), data=form.cleaned_data)
+        if serializer.is_valid():
+            try:
+                with transaction.atomic():
+                    serializer.save()
+                return redirect(reverse("tenants-list"))
+            except IntegrityError:
+                logger.exception("Client HTML update constraint conflict")
+                form.add_error(
+                    None, "Another client uses this name or domain. Refresh and check your changes."
                 )
-
-            if previous_active != tenant.is_active:
-                if tenant.is_active:
-                    tenant.activate()
-                else:
-                    tenant.suspend()
-
-        return redirect(reverse("tenants-list"))
+        else:
+            _attach_form_errors(form, serializer.errors)
 
     return _render_tenant_form(
         request,
@@ -542,7 +704,7 @@ def tenant_update(request, pk):
 @platform_admin_required
 @require_POST
 def tenant_activate(request, pk):
-    tenant = get_object_or_404(Tenant, pk=pk)
+    tenant = _get_client(pk)
     tenant.activate()
     if request.headers.get("HX-Request"):
         return _htmx_success_response(
@@ -559,7 +721,7 @@ def tenant_activate(request, pk):
 @platform_admin_required
 @require_POST
 def tenant_deactivate(request, pk):
-    tenant = get_object_or_404(Tenant, pk=pk)
+    tenant = _get_client(pk)
     tenant.suspend()
     if request.headers.get("HX-Request"):
         return _htmx_success_response(
@@ -575,7 +737,7 @@ def tenant_deactivate(request, pk):
 
 @platform_admin_required
 def tenant_action_confirm(request, pk, action):
-    tenant = get_object_or_404(Tenant, pk=pk)
+    tenant = _get_client(pk)
 
     if action == "activate":
         action_url = reverse("control_plane:tenant-activate", args=[pk])
@@ -596,14 +758,7 @@ def tenant_action_confirm(request, pk, action):
         api_payload = {}
         success_message = "Client suspended."
     else:
-        action_url = "#"
-        title = "Invalid action"
-        message = "The requested action is not available."
-        button_label = "Close"
-        button_class = "bg-slate-200 text-slate-900 hover:bg-slate-300"
-        api_method = "POST"
-        api_payload = {}
-        success_message = "Action completed."
+        raise Http404("Unknown action")
 
     return render(
         request,
@@ -623,14 +778,13 @@ def tenant_action_confirm(request, pk, action):
 
 @platform_admin_required
 def tenant_users_page(request, tenant_pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
+    tenant = _get_client(tenant_pk)
     return render(
         request,
         "control_plane/users_list.html",
         {
-            "tenant": tenant,
+            **_user_directory_context(request, tenant),
             "form": TenantUserForm(),
-            "users": _tenant_user_queryset(tenant),
             "stats": _tenant_user_stats(tenant),
         },
     )
@@ -638,30 +792,25 @@ def tenant_users_page(request, tenant_pk):
 
 @platform_admin_required
 def tenant_users_list_partial(request, tenant_pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
-    users = _tenant_user_queryset(tenant)
+    tenant = _get_client(tenant_pk)
     return render(
         request,
         "control_plane/partials/users_table.html",
-        {
-            "users": users,
-            "tenant": tenant,
-        },
+        _user_directory_context(request, tenant),
     )
 
 
 @platform_admin_required
 def tenant_user_create_view(request, tenant_pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
+    tenant = _get_client(tenant_pk)
 
     if request.method == "POST":
-        form = TenantUserForm(request.POST)
-        if form.is_valid():
-            with schema_context(tenant.schema_name):
-                form.save(commit=True)
-            return redirect(reverse("tenant-users", args=[tenant_pk]))
-
-    form = TenantUserForm()
+        with schema_context(tenant.schema_name), transaction.atomic():
+            form = TenantUserForm(request.POST)
+            if form.is_valid() and _save_user_form(request, tenant, form) is not None:
+                return redirect(reverse("tenant-users", args=[tenant_pk]))
+    else:
+        form = TenantUserForm()
 
     return _render_user_form(
         request,
@@ -675,9 +824,9 @@ def tenant_user_create_view(request, tenant_pk):
 
 @platform_admin_required
 def tenant_user_edit(request, tenant_pk, pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
+    tenant = _get_client(tenant_pk)
     with schema_context(tenant.schema_name):
-        user = get_object_or_404(User, pk=pk)
+        user = get_object_or_404(_client_users_queryset(), pk=pk)
 
     form = TenantUserForm(instance=user)
     return _render_user_form(
@@ -693,16 +842,18 @@ def tenant_user_edit(request, tenant_pk, pk):
 @platform_admin_required
 @require_POST
 def tenant_user_update(request, tenant_pk, pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
-    with schema_context(tenant.schema_name):
-        user = get_object_or_404(User, pk=pk)
+    tenant = _get_client(tenant_pk)
+    with schema_context(tenant.schema_name), transaction.atomic():
+        user = get_object_or_404(_client_users_queryset(), pk=pk)
+        form = TenantUserForm(request.POST, instance=user)
+        valid = form.is_valid()
+        if valid:
+            user = _save_user_form(
+                request, tenant, form, get_object_or_404(_client_users_queryset(), pk=pk)
+            )
+            valid = user is not None
 
-    form = TenantUserForm(request.POST, instance=user)
-
-    if form.is_valid():
-        with schema_context(tenant.schema_name):
-            user = form.save(commit=True)
-
+    if valid:
         if request.headers.get("HX-Request"):
             return _htmx_success_response(
                 render_to_string(
@@ -726,9 +877,9 @@ def tenant_user_update(request, tenant_pk, pk):
 
 @platform_admin_required
 def tenant_user_action_confirm(request, tenant_pk, pk, action):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
+    tenant = _get_client(tenant_pk)
     with schema_context(tenant.schema_name):
-        user = get_object_or_404(User, pk=pk)
+        user = get_object_or_404(_client_users_queryset(), pk=pk)
 
     if action == "activate":
         action_url = reverse("control_plane:tenant-user-detail", args=[tenant_pk, pk])
@@ -749,14 +900,7 @@ def tenant_user_action_confirm(request, tenant_pk, pk, action):
         api_payload = {"is_active": False}
         success_message = "User disabled."
     else:
-        action_url = "#"
-        title = "Invalid action"
-        message = "The requested action is not available."
-        button_label = "Close"
-        button_class = "bg-slate-200 text-slate-900 hover:bg-slate-300"
-        api_method = "POST"
-        api_payload = {}
-        success_message = "Action completed."
+        raise Http404("Unknown action")
 
     return render(
         request,
@@ -777,10 +921,11 @@ def tenant_user_action_confirm(request, tenant_pk, pk, action):
 @platform_admin_required
 @require_POST
 def tenant_user_activate(request, tenant_pk, pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
+    tenant = _get_client(tenant_pk)
     with schema_context(tenant.schema_name):
-        user = get_object_or_404(User, pk=pk)
+        user = get_object_or_404(_client_users_queryset(), pk=pk)
         user.is_active = True
+        prepare_platform_user_audit(user, request, "activated client user")
         user.save()
 
     if request.headers.get("HX-Request"):
@@ -798,10 +943,11 @@ def tenant_user_activate(request, tenant_pk, pk):
 @platform_admin_required
 @require_POST
 def tenant_user_deactivate(request, tenant_pk, pk):
-    tenant = get_object_or_404(Tenant, pk=tenant_pk)
+    tenant = _get_client(tenant_pk)
     with schema_context(tenant.schema_name):
-        user = get_object_or_404(User, pk=pk)
+        user = get_object_or_404(_client_users_queryset(), pk=pk)
         user.is_active = False
+        prepare_platform_user_audit(user, request, "disabled client user")
         user.save()
 
     if request.headers.get("HX-Request"):

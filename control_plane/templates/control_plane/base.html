@@ -1,8 +1,10 @@
-{% load static %}
+{% load static control_plane_assets %}
 <!doctype html>
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta name="csrf-token" content="{{ csrf_token }}" />
+    <link rel="icon" href="{% static 'images/control-plane-icon.svg' %}" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="robots" content="noindex, nofollow, noarchive" />
     <title>Platform Control Plane</title>
@@ -25,29 +27,21 @@
         }
       }
     </style>
-    <script>
-      tailwind.config = {
-        theme: {
-          extend: {
-            boxShadow: {
-              soft: "0 18px 60px -22px rgba(15, 23, 42, 0.4)",
-            },
-          },
-        },
-      };
-    </script>
-    <script src="https://cdn.tailwindcss.com"></script>
-    <script src="{% static 'js/control-plane-app.js' %}" defer></script>
+    <link rel="stylesheet" href="{% control_plane_asset 'css/control-plane.css' %}" />
+    <script src="{% control_plane_asset 'js/control-plane-app.js' %}" defer></script>
   </head>
   <body class="min-h-screen bg-slate-950 text-slate-100 antialiased">
+    <a href="#main-content" class="sr-only focus:not-sr-only focus:fixed focus:z-[80] focus:bg-white focus:p-4 focus:text-slate-950">Skip to main content</a>
     <div class="min-h-screen bg-[radial-gradient(circle_at_top_left,_rgba(59,130,246,0.16),_transparent_32%),radial-gradient(circle_at_top_right,_rgba(16,185,129,0.14),_transparent_28%),linear-gradient(180deg,_#020617_0%,_#0f172a_100%)]">
       <div id="sidebar-overlay" class="fixed inset-0 z-30 hidden bg-slate-950/60 backdrop-blur-sm xl:hidden"></div>
       <div class="mx-auto flex min-h-screen max-w-[96rem]">
         <aside
           id="sidebar"
+          tabindex="-1"
           class="sidebar-shell fixed inset-y-0 left-0 z-40 w-80 -translate-x-full border-r border-white/10 bg-slate-950/90 px-6 py-6 backdrop-blur transition-transform duration-300 xl:static xl:translate-x-0 xl:shrink-0 xl:w-80"
         >
           <div class="sidebar-card rounded-3xl border border-white/10 bg-white/5 p-5 shadow-soft">
+            <button type="button" data-sidebar-close aria-label="Close navigation" class="mb-4 rounded-xl border border-white/10 px-3 py-2 text-sm xl:hidden">Close menu</button>
             <div class="flex items-center gap-3">
               <div class="flex h-11 w-11 items-center justify-center rounded-2xl bg-indigo-500/20 text-sm font-semibold text-indigo-200 ring-1 ring-indigo-400/20">
                 OC
@@ -88,7 +82,7 @@
           </div>
         </aside>
 
-        <div class="flex min-h-screen flex-1 flex-col">
+        <div class="flex min-h-screen min-w-0 flex-1 flex-col">
           <header class="border-b border-white/10 bg-slate-950/55 backdrop-blur">
             <div class="flex items-center justify-between gap-4 px-4 py-4 sm:px-6 xl:px-10">
               <div class="flex items-center gap-3">
@@ -96,7 +90,7 @@
                   type="button"
                   data-sidebar-toggle
                   class="inline-flex h-11 w-11 items-center justify-center rounded-2xl border border-white/10 bg-white/5 text-white transition hover:bg-white/10"
-                  aria-label="Toggle sidebar"
+                  aria-label="Toggle sidebar" aria-controls="sidebar" aria-expanded="false"
                 >
                   ☰
                 </button>
@@ -117,7 +111,7 @@
             </div>
           </header>
 
-          <main class="flex-1 px-4 py-6 sm:px-6 xl:px-10">
+          <main id="main-content" tabindex="-1" class="min-w-0 flex-1 px-4 py-6 sm:px-6 xl:px-10">
             <div class="mx-auto max-w-7xl">
               {% block content %}{% endblock %}
             </div>
@@ -125,7 +119,8 @@
         </div>
       </div>
       <div id="modal-body"></div>
-      <div id="toast-container" class="fixed right-4 top-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3"></div>
+      <noscript><p class="p-4 text-center">Enable JavaScript to manage clients and users.</p></noscript>
+      <div role="status" aria-live="polite" id="toast-container" class="fixed right-4 top-4 z-[60] flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3"></div>
     </div>
   </body>
 </html>

@@ -5,12 +5,12 @@
     <form method="get" class="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
       <div class="grid flex-1 gap-4 md:grid-cols-[1.6fr_0.8fr]">
         <div>
-          <label for="q" class="text-sm font-medium text-slate-300">Client name</label>
+          <label for="q" class="text-sm font-medium text-slate-300">Search clients</label>
           <input
             id="q"
             name="q"
             value="{{ query|default:'' }}"
-            placeholder="Search by client name"
+            placeholder="Client name or subdomain"
             class="mt-1 block w-full rounded-2xl border border-white/10 bg-slate-950/70 px-4 py-3 text-white outline-none transition placeholder:text-slate-500 focus:border-indigo-400 focus:ring-4 focus:ring-indigo-500/20"
           />
         </div>
@@ -37,7 +37,7 @@
         </a>
         <button
           type="submit"
-          class="rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+          class="rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
         >
           Apply filters
         </button>
@@ -55,7 +55,7 @@
         <button
           type="button"
           data-modal-url="{% url 'tenant-create' %}"
-          class="inline-flex items-center justify-center gap-2 rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+          class="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
         >
           <span class="text-base leading-none">+</span>
           New client
@@ -74,7 +74,7 @@
             <th class="px-6 py-4 text-right">Actions</th>
           </tr>
         </thead>
-        <tbody id="tenants-table" class="divide-y divide-slate-100">
+        <tbody id="tenants-table" class="divide-y divide-white/10">
           {% for tenant in tenants %}
             {% include "control_plane/partials/tenant_row.html" %}
           {% empty %}
@@ -95,7 +95,7 @@
       <div class="flex flex-col gap-4 border-t border-white/10 px-6 py-4 sm:flex-row sm:items-center sm:justify-between">
         <p class="text-sm text-slate-300">{{ page_summary }}</p>
 
-        <nav class="flex items-center gap-2">
+        <nav aria-label="Client directory pages" class="flex items-center gap-2">
           {% if page_obj.has_previous %}
             <a
               href="{{ tenant_querystring }}{% if tenant_querystring %}&{% else %}?{% endif %}page={{ page_obj.previous_page_number }}"

@@ -1,0 +1,106 @@
+# Control-panel QA and release checks
+
+The control panel manages client organizations and their staff accounts. Business
+roles and academic administration remain inside each college application.
+
+## Verification record — 7 December 2026
+
+- Full backend suite: 465 tests and 26 subtests passed.
+- Browser suite: 45 checks passed, including desktop/tablet/mobile layouts and
+  injected HTML/network failures, with no uncaught JavaScript exceptions.
+- Additional tenant-host and CORS isolation checks passed against PostgreSQL.
+- Django checks, migration drift/plan, static discovery, Ruff and JavaScript
+  syntax checks passed. No model migrations are required.
+- Seven dependency deprecation warnings remain in the full test run (DRF list
+  serializer error formatting and Sentry configuration/transport options).
+
+## Workflow coverage
+
+- Sign-in validation, safe return URLs, expired/invalid sessions, secure cookie
+  behavior, sign-out, and authenticated page cache control.
+- Dashboard counts, calendar-month totals, client search by name/subdomain,
+  status filters, pagination, empty states, details, and primary domains.
+- Client creation with an initial administrator, institution, permission
+  catalogue, five roles and three tenant policies. Student login starts disabled.
+- Provisioning rollback on migration/default failures, safe retry, uniqueness,
+  reserved subdomains, domain changes, missing-domain repair and lifecycle dates.
+- Real tenant-host routing: renamed hosts stop serving the old domain, suspended
+  clients return 403, and activation restores access.
+- User creation, identity validation, editing, password preservation/reset,
+  temporary-password replacement, access flags, disable/restore, search, filters
+  and pagination. Accounts remain manageable without admin-site access.
+- Public-schema exclusion, student/archived account exclusion, guessed user IDs,
+  college-user authorization failures, CSRF and tenant-origin isolation.
+- HTML form submissions share the same account/domain validation as JSON APIs.
+- Visible progress, elapsed time, duplicate-submit prevention, retained input,
+  readable HTML/network errors, keyboard focus, Escape, accessible field help,
+  navigation, action-menu placement, and 375/768/1440 pixel layouts.
+
+## Automated checks
+
+Use disposable PostgreSQL with the normal database environment variables.
+
+    venv/bin/pytest -q tests/test_control_plane_api.py tests/test_control_plane_workflows.py
+    venv/bin/python manage.py makemigrations --check --dry-run
+    venv/bin/python manage.py migrate --plan
+    venv/bin/python manage.py check
+    venv/bin/ruff check .
+    venv/bin/pytest -q
+
+The integration tests exercise routing, middleware, cookies, CSRF, HTML, JSON
+and real PostgreSQL schemas. Provisioning tests inject migration/default failures
+and verify that the tenant, schema and domain are rolled back together.
+
+## Repeatable browser QA
+
+Use Node 22+ and a Chrome instance with a separate test profile. The browser
+harness refuses non-local server/debug addresses. Configure DB_PORT, DB_USER and
+DB_PASSWORD for a disposable local PostgreSQL database named spas_panel_qa.
+
+    export DB_NAME=spas_panel_qa DB_HOST=127.0.0.1
+    export DEBUG=True PYTEST_VERSION=browser-qa
+    export DJANGO_ALLOWED_HOSTS=.localhost,127.0.0.1 PRIMARY_DOMAIN_SUFFIX=localhost
+    export SECURE_SSL_REDIRECT=False SESSION_COOKIE_SECURE=False CSRF_COOKIE_SECURE=False
+    export SECRET_KEY=local-browser-qa-secret-at-least-32-characters
+    venv/bin/python manage.py migrate_schemas --shared --noinput
+    CONTROL_PLANE_QA=1 venv/bin/python tests/browser/seed.py
+    venv/bin/python manage.py runserver 127.0.0.1:8765 --noreload
+
+The guarded seed script creates a test platform operator and 12 fully initialized
+clients for directory pagination. It accepts only an explicitly enabled DEBUG
+database named spas_panel_qa on localhost. It also repairs its own existing
+fixtures so the setup can be rerun.
+
+In another terminal, set CHROME_BIN to the Chrome executable and launch it:
+
+    "$CHROME_BIN" --headless --remote-debugging-address=127.0.0.1 --remote-debugging-port=9334 --user-data-dir=/tmp/spas-browser-qa about:blank
+
+Then run:
+
+    node tests/browser/control-plane.mjs
+
+The default QA login is qa-operator with the test password configured by the seed
+script. QA_PASSWORD overrides it in both tools. QA_BASE_URL, QA_CHROME_URL and
+QA_OUTPUT_DIR override the local server/debug addresses and artifact directory.
+The harness creates a unique college and staff accounts, exercises the UI,
+injects HTML/network failures, and writes results JSON and responsive screenshots.
+Unexpected native dialogs and uncaught JavaScript errors fail the run.
+
+## Styles and deployment
+
+The compiled control-panel CSS is committed. Production does not need Node or a
+runtime CSS CDN. After changing HTML/classes, rebuild the stylesheet:
+
+    npm exec --yes --package tailwindcss@3.4.17 -- tailwindcss --config tailwind.control-plane.config.cjs --input static/css/control-plane.input.css --output static/css/control-plane.css --minify
+
+Run collectstatic and restart the application after deploying. CSS and JavaScript
+URLs include content versions so existing browsers load the new assets. This
+change adds no model migration.
+
+Provisioning remains synchronous. Configure Gunicorn and proxy timeouts for the
+measured migration duration. If a connection ends before confirmation, inspect
+the client/user directory before retrying.
+
+Existing clients gain missing policy/catalogue records when a user is created
+or through an operator-approved register_college run. That command also migrates
+and reactivates colleges; follow the deployment backup and migration process.

@@ -2,7 +2,7 @@ from datetime import UTC, datetime, timedelta
 
 import jwt
 from django.conf import settings
-from rest_framework.authentication import BaseAuthentication
+from rest_framework.authentication import BaseAuthentication, SessionAuthentication
 from rest_framework.exceptions import AuthenticationFailed
 
 from .models import PlatformUser
@@ -23,7 +23,8 @@ class PlatformJWTAuthentication(BaseAuthentication):
             except Exception:
                 token = None
 
-        if not token:
+        cookie_auth = not token
+        if cookie_auth:
             token = request.COOKIES.get(PLATFORM_JWT_COOKIE)
 
         if not token:
@@ -39,6 +40,9 @@ class PlatformJWTAuthentication(BaseAuthentication):
 
         if not user.is_active or not user.is_platform_admin:
             raise AuthenticationFailed("Invalid token")
+
+        if cookie_auth:
+            SessionAuthentication().enforce_csrf(request)
 
         return (user, None)
 

@@ -1,5 +1,5 @@
 <div class="flex-1 overflow-auto">
-  <table class="min-w-full divide-y divide-slate-100">
+  <table class="min-w-full divide-y divide-white/10">
     <thead class="bg-slate-950/50">
       <tr class="text-left text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">
         <th class="px-6 py-4">User</th>
@@ -9,19 +9,29 @@
         <th class="px-6 py-4 text-right">Actions</th>
       </tr>
     </thead>
-    <tbody id="users-table-body" class="divide-y divide-slate-100">
+    <tbody id="users-table-body" class="divide-y divide-white/10">
       {% for user in users %}
         {% include "control_plane/partials/user_row.html" with user=user tenant=tenant %}
       {% empty %}
         <tr>
           <td colspan="5" class="px-6 py-14 text-center">
             <div class="mx-auto max-w-md">
-              <p class="text-base font-semibold text-white">No users yet</p>
-              <p class="mt-2 text-sm text-slate-300">Add the first client staff member or invite a teammate to manage this account.</p>
+              <p class="text-base font-semibold text-white">{% if query or status_filter %}No matching users{% else %}No users yet{% endif %}</p>
+              <p class="mt-2 text-sm text-slate-300">{% if query or status_filter %}Clear the filters or try another search.{% else %}Create a user to give a staff member access to this client.{% endif %}</p>
             </div>
           </td>
         </tr>
       {% endfor %}
     </tbody>
   </table>
+</div>
+<div class="flex flex-wrap items-center justify-between gap-4 border-t border-white/10 px-6 py-4">
+  <p class="text-sm text-slate-400">{{ page_summary }}</p>
+  {% if page_obj.has_other_pages %}
+  <nav aria-label="User directory pages" class="flex items-center gap-3 text-sm">
+    {% if page_obj.has_previous %}<a class="rounded-xl border border-white/10 px-3 py-2" href="{{ directory_querystring }}{% if directory_querystring %}&{% else %}?{% endif %}page={{ page_obj.previous_page_number }}">Previous</a>{% endif %}
+    <span>Page {{ page_obj.number }} of {{ page_obj.paginator.num_pages }}</span>
+    {% if page_obj.has_next %}<a class="rounded-xl border border-white/10 px-3 py-2" href="{{ directory_querystring }}{% if directory_querystring %}&{% else %}?{% endif %}page={{ page_obj.next_page_number }}">Next</a>{% endif %}
+  </nav>
+  {% endif %}
 </div>

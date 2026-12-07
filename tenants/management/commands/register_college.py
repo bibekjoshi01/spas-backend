@@ -1,18 +1,12 @@
 """Register a college: schema, domain, permission catalogue and first admin."""
 
-import json
-from pathlib import Path
-
 from django.conf import settings
-from django.core import serializers
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django_tenants.utils import schema_context
 
 from tenants.models import Domain, Tenant
-
-FIXTURES = ("main_module.json", "permission_category.json", "permissions.json")
-ROLE_FIXTURE = Path(settings.BASE_DIR) / "src" / "user" / "fixtures" / "user_role.json"
+from tenants.provisioning import initialize_tenant
 
 
 class Command(BaseCommand):
@@ -31,6 +25,7 @@ class Command(BaseCommand):
         parser.add_argument("--admin-username", default="admin")
         parser.add_argument("--admin-email", default=None)
         parser.add_argument("--admin-password", default="Admin!2345")
+        parser.add_argument("--university-name", default=None)
 
     def handle(self, *args, **options):
         schema_name = options["schema_name"].strip().lower()
@@ -69,7 +64,7 @@ class Command(BaseCommand):
         self.stdout.write("  migrations applied")
 
         with schema_context(schema_name):
-            self._seed(options)
+            self._seed(tenant, options)
 
         self.stdout.write("")
         self.stdout.write(self.style.SUCCESS(f"{name} is ready."))
@@ -80,8 +75,8 @@ class Command(BaseCommand):
             f"  sign in as '{options['admin_username']}' / '{options['admin_password']}'"
         )
 
-    def _seed(self, options):
-        from src.user.models import User, UserRole
+    def _seed(self, tenant, options):
+        from src.user.models import User
 
         username = options["admin_username"]
         email = options["admin_email"] or f"{username}@{options['schema_name']}.edu"
@@ -89,26 +84,17 @@ class Command(BaseCommand):
         admin = User.objects.filter(username=username).first()
         if admin is None:
             admin = User.objects.create_superuser(
-                username=username, email=email, password=options["admin_password"]
+                username=username,
+                email=email,
+                password=options["admin_password"],
+                must_change_password=True,
             )
             self._report("admin", username, True)
         else:
             self._report("admin", username, False)
 
-        if not UserRole.objects.exists():
-            call_command("loaddata", *FIXTURES, verbosity=0)
-
-            # UserRole.created_by is required, and the fixture assumes the first
-            # user is pk 1. Bind it to whoever actually administers this college.
-            roles = json.loads(ROLE_FIXTURE.read_text())
-            for row in roles:
-                row["fields"]["created_by"] = admin.pk
-            for obj in serializers.deserialize("json", json.dumps(roles)):
-                obj.save()
-
-            self._report("roles", f"{UserRole.objects.count()} seeded", True)
-        else:
-            self._report("roles", f"{UserRole.objects.count()} present", False)
+        initialize_tenant(tenant, admin, university_name=options["university_name"])
+        self.stdout.write("  permission catalogue, roles and tenant settings are ready")
 
     def _report(self, label: str, value: str, created: bool):
         mark = self.style.SUCCESS("created") if created else "exists "

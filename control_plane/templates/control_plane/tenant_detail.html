@@ -10,7 +10,7 @@
           </span>
           <span class="text-sm text-slate-400">Schema: {{ tenant.schema_name }}</span>
         </div>
-        <h2 class="mt-4 text-3xl font-semibold tracking-tight text-white">{{ tenant.name }}</h2>
+        <h2 class="mt-4 break-words text-3xl font-semibold tracking-tight text-white">{{ tenant.name }}</h2>
         <p class="mt-3 max-w-2xl text-sm leading-6 text-slate-300">
           This page collects the client's identity, lifecycle details, and the fastest path into user management.
         </p>
@@ -19,7 +19,7 @@
       <div class="flex flex-wrap items-center gap-3">
         <a
           href="{% url 'tenant-users' tenant.id %}"
-          class="rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+          class="rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
         >
           Manage users
         </a>

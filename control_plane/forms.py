@@ -2,6 +2,8 @@ from typing import Any, ClassVar, cast
 
 from django import forms
 from django.contrib.auth import get_user_model
+from django.contrib.auth.password_validation import validate_password
+from django.core.exceptions import ValidationError as DjangoValidationError
 
 from tenants.models import Tenant
 from tenants.validators import RESERVED_SUBDOMAINS, subdomain_validator
@@ -34,21 +36,42 @@ class TailwindFormMixin:
 
 
 class TenantForm(TailwindFormMixin, forms.ModelForm):
+    university_name = forms.CharField(max_length=150, label="University name")
+    admin_username = forms.CharField(max_length=30, label="Administrator username")
+    admin_email = forms.EmailField(label="Administrator email")
+    admin_password = forms.CharField(
+        strip=False,
+        label="Temporary administrator password",
+        widget=forms.PasswordInput(attrs={"autocomplete": "new-password"}),
+    )
+
     class Meta:
         model = Tenant
         fields: ClassVar[tuple[str, ...]] = ("name", "subdomain", "is_active")
         widgets: ClassVar[dict] = {
-            "name": forms.TextInput(attrs={"placeholder": "Acme Health"}),
+            "name": forms.TextInput(attrs={"placeholder": "Example College"}),
             "subdomain": forms.TextInput(attrs={"placeholder": "acme"}),
             "is_active": forms.CheckboxInput(),
         }
 
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, **kwargs)
+        if self.instance and self.instance.pk:
+            for name in ("university_name", "admin_username", "admin_email", "admin_password"):
+                self.fields.pop(name)
+        else:
+            self.fields["name"].widget.attrs["maxlength"] = 150
         self._apply_tailwind()
         self.fields["name"].label = "Client name"
         self.fields["subdomain"].label = "Subdomain"
         self.fields["is_active"].label = "Client active"
+        self.fields[
+            "subdomain"
+        ].help_text = "3-63 lowercase letters or numbers, separated by single hyphens."
+        if "admin_username" in self.fields:
+            self.fields[
+                "admin_username"
+            ].help_text = "Up to 30 letters, numbers, hyphens or underscores."
         if self.instance and self.instance.pk:
             self.fields[
                 "subdomain"
@@ -89,7 +112,7 @@ class TenantUserForm(TailwindFormMixin, forms.ModelForm):
             "is_active",
         )
         widgets: ClassVar[dict] = {
-            "username": forms.TextInput(attrs={"placeholder": "jane.doe"}),
+            "username": forms.TextInput(attrs={"placeholder": "jane_doe"}),
             "email": forms.EmailInput(attrs={"placeholder": "jane@example.com"}),
             "first_name": forms.TextInput(attrs={"placeholder": "Jane"}),
             "last_name": forms.TextInput(attrs={"placeholder": "Doe"}),
@@ -103,16 +126,22 @@ class TenantUserForm(TailwindFormMixin, forms.ModelForm):
         super().__init__(*args, **kwargs)
         self._apply_tailwind()
         self.fields["username"].label = "Username"
+        self.fields["username"].help_text = "Up to 30 letters, numbers, hyphens or underscores."
         self.fields["email"].label = "Email"
         self.fields["first_name"].label = "First name"
         self.fields["last_name"].label = "Last name"
         self.fields["phone_no"].label = "Phone number"
-        self.fields["is_staff"].label = "Can access client staff tools"
+        self.fields["is_staff"].label = "Admin site access"
         self.fields["is_superuser"].label = "Full access"
         self.fields["is_active"].label = "Account active"
         self.fields["password"].widget.attrs["class"] = INPUT_CLASS
         self.fields["password"].widget.attrs["autocomplete"] = "new-password"
         self.fields["password"].label = "Password"
+        self.fields[
+            "password"
+        ].help_text = (
+            "Use a strong temporary password; leave blank on edit to keep the current password."
+        )
         self.fields["password"].required = not bool(self.instance and self.instance.pk)
         if not self.instance or not self.instance.pk:
             self.fields["is_staff"].initial = True
@@ -129,6 +158,18 @@ class TenantUserForm(TailwindFormMixin, forms.ModelForm):
 
         if cleaned_data.get("is_superuser"):
             cleaned_data["is_staff"] = True
+
+        if password := cleaned_data.get("password"):
+            try:
+                validate_password(
+                    password,
+                    user=User(
+                        username=cleaned_data.get("username", ""),
+                        email=cleaned_data.get("email", ""),
+                    ),
+                )
+            except DjangoValidationError as exc:
+                self.add_error("password", exc)
 
         return cleaned_data
 

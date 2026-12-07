@@ -92,6 +92,9 @@ if _APP_DOMAIN:
     ]
 
 CORS_ALLOW_CREDENTIALS = True
+# Only college/discovery APIs are consumed by tenant frontends. Platform pages
+# and APIs must not expose a logged-in platform account to tenant origins.
+CORS_URLS_REGEX = r"^/api/v1/"
 if not DEBUG and not CORS_ALLOW_ALL_ORIGINS and not CORS_ALLOWED_ORIGINS:
     raise ImproperlyConfigured(
         "CORS_ALLOWED_ORIGINS must be set when CORS_ALLOW_ALL_ORIGINS=False.",
@@ -146,6 +149,7 @@ MIDDLEWARE = [
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
     "control_plane.middleware.PlatformUserJWTMiddleware",
+    "control_plane.middleware.PlatformOriginMiddleware",
     "src.libs.middleware.TenantStatusMiddleware",
     "simple_history.middleware.HistoryRequestMiddleware",
     "django.contrib.messages.middleware.MessageMiddleware",
@@ -324,7 +328,6 @@ REST_FRAMEWORK = {
 
 NESTED_FORM_PARSER = {"OPTIONS": {"allow_empty": True, "allow_blank": True}}
 APPEND_SLASH = False
-CORS_URLS_REGEX = r"^/api/.*$"
 
 SPECTACULAR_SETTINGS = {
     "SCHEMA_COMPONENT_SPLIT_UNDERSCORES": False,

@@ -1,18 +1,18 @@
-<div class="fixed inset-0 z-50 flex items-center justify-center p-4">
+<div role="dialog" aria-modal="true" aria-labelledby="control-plane-modal-title" tabindex="-1" class="fixed inset-0 z-50 flex items-center justify-center p-4">
   <div class="absolute inset-0 bg-slate-950/60 backdrop-blur-sm" data-close-modal></div>
-  <div class="relative w-full max-w-2xl overflow-hidden rounded-[2rem] border border-white/10 bg-slate-950 shadow-[0_30px_100px_-30px_rgba(15,23,42,0.85)]">
+  <div class="relative max-h-[90vh] w-full max-w-2xl overflow-y-auto rounded-[2rem] border border-white/10 bg-slate-950 shadow-[0_30px_100px_-30px_rgba(15,23,42,0.85)]">
     <div class="border-b border-white/10 px-6 py-5">
       <p class="text-xs font-semibold uppercase tracking-[0.28em] text-sky-300">
         {% if is_edit %}Edit client{% else %}Create client{% endif %}
       </p>
-      <h3 class="mt-2 text-2xl font-semibold text-white">
+      <h3 id="control-plane-modal-title" class="mt-2 text-2xl font-semibold text-white">
         {% if is_edit %}Update client details{% else %}Provision a new client{% endif %}
       </h3>
       <p class="mt-2 text-sm text-slate-300">
         {% if is_edit %}
           Client names, subdomain, and activation state can change here. The primary domain updates with the subdomain change.
         {% else %}
-          Start with a client name and a unique subdomain. The panel will create the primary domain for you.
+          Add the college details and its first administrator. The client will be available when setup is complete.
         {% endif %}
       </p>
     </div>
@@ -23,23 +23,40 @@
       data-api-url="{{ api_url }}"
       data-api-method="{{ api_method }}"
       data-success-message="{{ success_message }}"
+      data-processing-message="{% if is_edit %}Saving client…{% else %}Creating your client and preparing its settings. Keep this window open until setup finishes.{% endif %}"
+      data-processing-label="{% if is_edit %}Saving…{% else %}Creating client…{% endif %}"
       class="space-y-6 px-6 py-6"
     >
-      <div data-form-error class="hidden rounded-2xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"></div>
+      <div data-form-error role="alert" class="hidden rounded-2xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300"></div>
+      {% if form.non_field_errors %}<div role="alert" class="rounded-2xl border border-rose-500/20 bg-rose-500/10 px-4 py-3 text-sm text-rose-300">{{ form.non_field_errors }}</div>{% endif %}
 
       <div class="grid gap-5 md:grid-cols-2">
         <div>
           <label class="text-sm font-medium text-slate-200" for="{{ form.name.id_for_label }}">{{ form.name.label }}</label>
           {{ form.name }}
-          {% if form.name.errors %}<p class="mt-2 text-sm text-rose-600">{{ form.name.errors|striptags }}</p>{% endif %}
+          {% if form.name.errors %}<p id="{{ form.name.id_for_label }}_error" class="mt-2 text-sm text-rose-600">{{ form.name.errors|striptags }}</p>{% endif %}
         </div>
         <div>
           <label class="text-sm font-medium text-slate-200" for="{{ form.subdomain.id_for_label }}">{{ form.subdomain.label }}</label>
           {{ form.subdomain }}
-          {% if form.subdomain.help_text %}<p class="mt-2 text-xs text-slate-400">{{ form.subdomain.help_text }}</p>{% endif %}
-          {% if form.subdomain.errors %}<p class="mt-2 text-sm text-rose-600">{{ form.subdomain.errors|striptags }}</p>{% endif %}
+          {% if form.subdomain.help_text %}<p id="{{ form.subdomain.id_for_label }}_helptext" class="mt-2 text-xs text-slate-400">{{ form.subdomain.help_text }}</p>{% endif %}
+          {% if form.subdomain.errors %}<p id="{{ form.subdomain.id_for_label }}_error" class="mt-2 text-sm text-rose-600">{{ form.subdomain.errors|striptags }}</p>{% endif %}
         </div>
       </div>
+
+      {% if provisioning_fields %}
+      <div class="grid gap-5 border-t border-white/10 pt-5 md:grid-cols-2">
+        {% for field in provisioning_fields %}
+        <div>
+          <label class="text-sm font-medium text-slate-200" for="{{ field.id_for_label }}">{{ field.label }}</label>
+          {{ field }}
+          {% if field.help_text %}<p id="{{ field.id_for_label }}_helptext" class="mt-2 text-xs text-slate-400">{{ field.help_text }}</p>{% endif %}
+          {% if field.errors %}<p id="{{ field.id_for_label }}_error" class="mt-2 text-sm text-rose-300">{{ field.errors|striptags }}</p>{% endif %}
+        </div>
+        {% endfor %}
+        <p class="text-xs text-slate-400 md:col-span-2">The administrator must change this temporary password at first sign-in. Calendar and performance defaults are prepared automatically; student login starts disabled.</p>
+      </div>
+      {% endif %}
 
       <label class="flex items-center gap-3 rounded-3xl border border-white/10 bg-white/5 px-4 py-4">
         {{ form.is_active }}
@@ -48,7 +65,7 @@
           <span class="block text-sm text-slate-400">Inactive clients can be provisioned ahead of launch.</span>
         </span>
       </label>
-      {% if form.is_active.errors %}<p class="text-sm text-rose-300">{{ form.is_active.errors|striptags }}</p>{% endif %}
+      {% if form.is_active.errors %}<p id="{{ form.is_active.id_for_label }}_error" class="text-sm text-rose-300">{{ form.is_active.errors|striptags }}</p>{% endif %}
 
       <div class="flex items-center justify-end gap-3 border-t border-white/10 pt-5">
         <button
@@ -60,7 +77,7 @@
         </button>
         <button
           type="submit"
-          class="rounded-2xl bg-slate-950 px-4 py-3 text-sm font-semibold text-white transition hover:bg-slate-800"
+          class="rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-semibold text-white transition hover:bg-indigo-700"
         >
           {% if is_edit %}Save client{% else %}Create client{% endif %}
         </button>

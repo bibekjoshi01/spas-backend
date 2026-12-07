@@ -11,6 +11,7 @@ subdomain_validator = RegexValidator(
 
 
 RESERVED_SUBDOMAINS = {
+    "public",
     "www",
     "api",
     "admin",

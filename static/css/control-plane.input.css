@@ -1,0 +1,29 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :focus-visible { outline: 2px solid #818cf8; outline-offset: 3px; }
+  button:disabled { cursor: wait; opacity: 0.65; }
+  [hidden] { display: none !important; }
+}
+
+@layer components {
+  .cp-spinner {
+    display: inline-block;
+    width: 1rem;
+    height: 1rem;
+    flex-shrink: 0;
+    border: 2px solid currentColor;
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation: cp-spin 0.8s linear infinite;
+  }
+}
+
+@keyframes cp-spin { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; transition-duration: 0.01ms !important; }
+  .cp-spinner { animation-duration: 2s; }
+}

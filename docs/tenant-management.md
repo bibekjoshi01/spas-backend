@@ -25,6 +25,53 @@ not safely rerun for a duplicate username.
 
 The platform dashboard is `/dashboard` on the registered public host.
 
+## Create a client in the control plane
+
+In **Clients → New client**, enter the college name, subdomain, university,
+administrator username/email, and a strong temporary password. The administrator
+must replace that password at first sign-in. Creation prepares the schema,
+migrations, permission catalogue, five initial roles, institution profile,
+calendar policy, performance weights, and student portal policy. Student login
+starts disabled. Each setting and account lives in the college's own schema.
+
+The form shows a spinner and elapsed time until the request finishes, prevents
+duplicate submissions and dismissal during setup, and preserves entered values
+after errors. Provisioning is synchronous: allow enough Gunicorn and reverse
+proxy request time for all migrations. A migration/default setup failure rolls
+back the new tenant row, schema, and domain together. The public domain mapping
+is only created after setup succeeds. If the connection ends before the response,
+check the client directory before retrying; a lost response can follow a committed
+creation.
+
+`POST /api/control-plane-mod/clients` requires `name` (up to 150 characters),
+`subdomain`, `universityName`, `adminUsername`, `adminEmail`, and `adminPassword`;
+`isActive` defaults to true. Bootstrap fields are write-only. Existing client
+PATCH requests keep their current fields and never reset administrator details.
+Duplicate/reserved names and subdomains are validation errors, while unexpected
+setup failures return a JSON 503 response and are logged server-side.
+
+Client user creation and editing validate usernames, email conflicts, and password
+policy within the selected schema, and save account changes transactionally.
+Temporary or reset passwords require replacement at sign-in. Public platform
+identities are recorded in the user history change reason rather than assigned
+to a college user foreign key. Users remain manageable with staff access disabled;
+student accounts are excluded from these staff account screens. Adding a user to
+an older, incompletely initialized client also fills missing catalogue records,
+roles and default policies; existing policy values and existing roles' permission
+choices are preserved.
+
+Control-panel browser requests use the page's CSRF token for cookie-authenticated
+changes. Platform pages and APIs are same-origin; tenant frontend CORS access is
+limited to the versioned college/discovery APIs. Programmatic platform API callers
+can continue to authenticate with a bearer token. Sign-out uses POST.
+
+User directories support name/username/email search, status filtering and
+pagination. "Admin site access" controls the client's Django administration site;
+normal staff application permissions still come from roles inside the college.
+"Full access" grants the college-wide superuser authority and includes admin site
+access. Public platform records and student/archived accounts are excluded from
+client staff management.
+
 ## Register a college
 
 Use the registration command rather than manually creating tenant/domain rows:
@@ -44,15 +91,19 @@ The command:
 3. Creates or reuses the domain, rejecting ownership by another tenant.
 4. Applies migrations to that college schema.
 5. Creates the named superuser if absent.
-6. Loads permission and role fixtures if no role rows exist.
+6. Fills missing permission catalogue records and roles by codename, then assigns
+   the administrator's system role.
+7. Creates missing calendar, performance and student portal settings. Supply
+   `--university-name 'Example University'` to initialize the institution profile.
 
 The default domain is `<schema>.localhost`, including when running this command
 in a production environment. Supply `--domain` explicitly there. The public
 schema name cannot be registered as a college.
 
 Existing tenant names and administrator credentials are preserved on rerun.
-Existing roles cause seeding to be skipped, so this command does not reconcile a
-partially seeded catalogue. Use reviewed migrations for catalogue changes.
+Existing policies and role permissions are preserved, while missing catalogue
+records and roles are initialized. Use reviewed migrations to change permissions
+on existing roles.
 Provisioning spans schema creation and migrations; a failed command may leave
 completed earlier steps. Inspect the failure before rerunning.
 
