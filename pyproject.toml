@@ -3,9 +3,9 @@ requires = ["hatchling>=1.24.0"]
 build-backend = "hatchling.build"
 
 [project]
-name = "operon-backend-service"
+name = "SPAS-backend-service"
 version = "0.1.0"
-description = "Operon Backend Service"
+description = "SPAS Backend Service"
 readme = "README.md"
 requires-python = ">=3.12"
 

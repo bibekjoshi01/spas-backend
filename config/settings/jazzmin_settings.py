@@ -2,17 +2,17 @@
 # -----------------------------------------------------------------------------------------------
 
 JAZZMIN_SETTINGS = {
-    "site_title": "Operon Admin",
-    "site_header": "OPERON",
-    "site_brand": "OPERON",
+    "site_title": "SPAS Admin",
+    "site_header": "SPAS",
+    "site_brand": "SPAS",
     # "site_logo": "images/logo_main.png",
     "login_logo": "images/logo.png",
     "login_logo_dark": None,
     "site_logo_classes": "img-circle",
     "theme": "flatly",
     "site_icon": None,
-    "welcome_sign": "Welcome to the Operon",
-    "copyright": "OPERON Pvt. Ltd.",
+    "welcome_sign": "Welcome to the SPAS",
+    "copyright": "SPAS Pvt. Ltd.",
     "search_model": [],
     "user_avatar": None,
     # Links to put along the top menu

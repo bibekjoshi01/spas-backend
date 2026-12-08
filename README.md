@@ -2,7 +2,7 @@
 
 SPAS is a multi-tenant academic administration and student-performance system.
 This repository contains its Django API, college data model, and platform control
-plane. Operon is the service name used by the package and runtime configuration.
+plane.
 
 Each college has its own PostgreSQL schema. The request hostname selects that
 schema before authentication and URL resolution. College accounts, academic

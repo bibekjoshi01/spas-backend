@@ -32,7 +32,7 @@ def _check_database() -> bool:
 
 def _check_cache() -> bool:
     cache = caches["default"]
-    cache_key = "__operon_healthcheck__"
+    cache_key = "__spas_healthcheck__"
 
     try:
         cache.set(cache_key, "ok", timeout=5)
