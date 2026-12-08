@@ -25,13 +25,16 @@ storage, and the exact Demo College setup. Use `compose.yaml` for development;
 
 ## Run locally without Docker
 
-Use Python 3.12, PostgreSQL, and Redis. CI runs PostgreSQL 16.
+Use Python 3.14.10, PostgreSQL 18, and Redis. Local Compose, production Compose,
+and CI use PostgreSQL 18. For an existing database, follow the
+[PostgreSQL upgrade procedure](docs/postgresql-upgrade.md) before deploying.
 
 From the repository root, with PostgreSQL and Redis running:
 
 ```bash
-python3.12 -m venv venv
+python3.14 -m venv venv
 source venv/bin/activate
+python -m pip install --upgrade "pip>=26.2,<27"
 pip install -r requirements/dev.txt
 cp .env.example .env
 createdb spas_db
@@ -39,6 +42,13 @@ createdb spas_db
 
 Set the database credentials in `.env`, then provision the public host and a
 local college. The example passwords are for disposable local data only.
+
+The `.python-version` file pins pyenv to Python 3.14.10. Install it with
+`pyenv install -s 3.14.10`. When upgrading from Python 3.12, create a new virtual
+environment with Python 3.14 and reinstall the requirements; changing pyenv's
+version does not upgrade an existing virtual environment. Production should use
+a separately built environment/release image so the prior release remains
+available for rollback.
 
 ```bash
 python manage.py migrate_schemas --shared

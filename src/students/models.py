@@ -111,7 +111,7 @@ class StudentPortalConfiguration(AuditInfoModel):
         verbose_name_plural = _("student portal configuration")
 
     @classmethod
-    def current(cls) -> "StudentPortalConfiguration":
+    def current(cls) -> StudentPortalConfiguration:
         return cls.objects.filter(singleton_key=True).first() or cls()
 
     def __str__(self):

@@ -116,13 +116,13 @@ def _read_provider(payload):
         if isinstance(error.reason, TimeoutError):
             raise DraftTimeout() from None
         raise DraftUnavailable() from None
-    except (OSError, HTTPException):
+    except OSError, HTTPException:
         raise DraftUnavailable() from None
     if len(raw) > MAX_PROVIDER_BYTES:
         raise DraftProviderError()
     try:
         return json.loads(raw)
-    except (ValueError, UnicodeError, RecursionError):
+    except ValueError, UnicodeError, RecursionError:
         raise DraftProviderError() from None
 
 
@@ -154,7 +154,7 @@ def _parse_output(response):
         raise DraftProviderError()
     try:
         return json.loads(texts[0])
-    except (ValueError, RecursionError):
+    except ValueError, RecursionError:
         raise DraftProviderError() from None
 
 

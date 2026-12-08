@@ -674,7 +674,7 @@ class AcademicCalendarConfiguration(AuditInfoModel):
             )
 
     @classmethod
-    def current(cls) -> "AcademicCalendarConfiguration":
+    def current(cls) -> AcademicCalendarConfiguration:
         """
         This college's calendar policy.
 

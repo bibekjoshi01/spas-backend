@@ -39,7 +39,7 @@ class CustomLimitOffsetPagination(LimitOffsetPagination):
                     strict=True,
                     cutoff=self.max_limit,
                 )
-            except (KeyError, ValueError):
+            except KeyError, ValueError:
                 pass
 
         return self.default_limit

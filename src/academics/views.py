@@ -555,7 +555,7 @@ class SubjectImportView(SpreadsheetImportView):
         raw = request.data.get("program")
         try:
             program_id = int(raw)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValidationError(
                 {"program": "Choose the program this curriculum belongs to."}
             ) from None

@@ -53,7 +53,7 @@ class SubjectImporter(SpreadsheetImporter):
         code = values.get("code", "").strip()
         try:
             semester = int(values.get("semester", ""))
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             return None
         if not code:
             return None

@@ -3,6 +3,45 @@
 The control panel manages client organizations and their staff accounts. Business
 roles and academic administration remain inside each college application.
 
+## Runtime upgrade verification — 8 December 2026
+
+- Runtime: Python 3.14.10, Django 5.2.20 LTS, PostgreSQL 18.7, Gunicorn 27.0.1,
+  Uvicorn 0.56.0, and psycopg2 2.9.13. Docker and CI target the same Python patch
+  and PostgreSQL major.
+- Full backend suite on Python 3.14.10 and PostgreSQL 18.7: 465 tests and 26
+  subtests passed, with 90.71% coverage (80% required). There are 32 non-blocking
+  dependency deprecation warnings: DRF list-serializer error formatting, Sentry
+  configuration/transport options, and drf-spectacular's private typing inspection
+  on Python 3.14. These are not suppressed by the upgrade.
+- Fresh Python 3.14 dependency installation, `pip check`, Ruff lint/format, and
+  mypy passed. The dependency audit found no known vulnerabilities in 129 installed
+  packages. Setup/build steps upgrade pip before installing application packages.
+- Django checks, migration consistency/plan, and the production Gunicorn
+  configuration check passed against the committed migration history.
+- Real HTTP checks passed through both Gunicorn and Uvicorn: platform health and
+  readiness, platform login page, tenant routing, tenant JWT login, and the
+  authenticated tenant profile. New client provisioning passed using the
+  non-superuser PostgreSQL 18 application role.
+- PostgreSQL 16-to-18 dump/restore preserved both public and college schemas:
+  87 tables, all 903 rows, and 85 sequences matched. Restore ownership used a
+  non-superuser application role without CREATEDB or CREATEROLE.
+- A separate real Redis 8.4 smoke test passed with Python client 8.2 and the
+  production Django cache backend: values/bulk operations, add/increment/TTL,
+  locks, and cache-backed session round trips. The full regression suite uses
+  an in-memory cache; the actual VPS Redis configuration was not tested.
+- Both Compose files validate. A local image build was unavailable because the
+  Docker daemon was not running; CI retains the production image build check.
+
+Compatibility verification uses an isolated copy of committed migration history
+from `be496c7` plus these runtime changes. The operator's concurrent migration
+edits were preserved and excluded; validate those edits separately before a
+deployment. Browser QA was not rerun for this dependency/runtime change.
+
+Existing databases require the reviewed
+[PostgreSQL upgrade procedure](postgresql-upgrade.md). No VPS database upgrade or
+production migration was performed by these checks. Background provisioning and
+monitoring changes remain deferred.
+
 ## Verification record — 7 December 2026
 
 - Full backend suite: 465 tests and 26 subtests passed.
@@ -40,6 +79,9 @@ roles and academic administration remain inside each college application.
 
 Use disposable PostgreSQL with the normal database environment variables.
 
+    venv/bin/python -m pip install -r requirements/dev.txt -r requirements/prod.txt
+    venv/bin/python -m pip check
+    make audit
     venv/bin/pytest -q tests/test_control_plane_api.py tests/test_control_plane_workflows.py
     venv/bin/python manage.py makemigrations --check --dry-run
     venv/bin/python manage.py migrate --plan

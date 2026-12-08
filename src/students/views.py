@@ -263,7 +263,7 @@ class StudentImportView(SpreadsheetImportView):
         raw = request.data.get("batch")
         try:
             batch_id = int(raw)
-        except (TypeError, ValueError):
+        except TypeError, ValueError:
             raise ValidationError({"batch": "Choose the batch these students belong to."}) from None
 
         batch = Batch.objects.filter(pk=batch_id, is_archived=False).first()

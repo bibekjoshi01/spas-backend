@@ -77,7 +77,7 @@ def _client_user_write(tenant):
     try:
         with schema_context(tenant.schema_name), transaction.atomic():
             yield
-    except (APIException, DjangoValidationError, Http404, PermissionDenied):
+    except APIException, DjangoValidationError, Http404, PermissionDenied:
         raise
     except IntegrityError:
         logger.exception("Client user constraint conflict", extra={"client_id": tenant.pk})
@@ -371,7 +371,7 @@ class TenantViewset(ModelViewSet):
 
         try:
             tenant = serializer.save()
-        except (ValidationError, DjangoValidationError):
+        except ValidationError, DjangoValidationError:
             raise
         except IntegrityError:
             # Another request may have claimed the name/domain since validation.

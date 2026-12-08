@@ -20,7 +20,7 @@ test:
 	pytest $(PYTEST_ARGS) --cov --cov-report=term-missing:skip-covered --cov-report=xml
 
 audit:
-	python -m pip_audit -r requirements/dev.txt --progress-spinner off
+	python -m pip_audit -r requirements/dev.txt -r requirements/prod.txt --progress-spinner off
 
 ci:
 	ruff check .

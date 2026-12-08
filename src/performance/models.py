@@ -683,7 +683,7 @@ class PerformanceWeightConfiguration(AuditInfoModel):
             raise ValidationError(_("Performance weights must total exactly 100%."))
 
     @classmethod
-    def current(cls) -> "PerformanceWeightConfiguration":
+    def current(cls) -> PerformanceWeightConfiguration:
         """
         This college's policy.
 
