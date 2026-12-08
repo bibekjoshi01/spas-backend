@@ -94,9 +94,9 @@ foreign-key validation answer which records the caller may use. See
 Student identities use dedicated portal APIs and cannot inherit staff access.
 
 Account `fullName` is a string derived from up to three 100-character name
-components plus separating spaces. Databases upgrading from older versions need
-`user.0013_widen_full_name` before writing longer names; current and history
-columns must both support them.
+components plus separating spaces. The consolidated `user.0001_initial` creates
+both current and history columns at the required width. This fresh-install
+baseline requires recreating databases that used the previous migration chain.
 
 Staff account lists default to non-archived accounts, including inactive ones.
 `GET /api/v1/internal/user-mod/users?is_archived=true` lists archived staff;

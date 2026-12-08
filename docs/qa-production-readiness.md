@@ -3,7 +3,31 @@
 The control panel manages client organizations and their staff accounts. Business
 roles and academic administration remain inside each college application.
 
-## Runtime upgrade verification — 8 December 2026
+## Fresh migration baseline — 8 December 2026
+
+The operator explicitly approved recreating all databases and immediately
+reducing migration files. The former 51 project migrations are replaced by six
+fresh initial migrations, one per app. This supersedes the previous requirement
+to retain the old migration chain; it is not an in-place production upgrade.
+
+The new migration graph's complete model state matches the former graph for
+all 64 project models, including history tables, relationships and constraints.
+The migration-specific test for retiring old temporary passwords is replaced by
+a runtime test that disabling a password revokes its tokens while preserving
+another account's private password. Fresh student creation and verified-email
+setup remain covered by the existing security suite.
+
+Validation of the six-file baseline on Python 3.14.10/PostgreSQL 18.7 passed:
+465 tests and 26 subtests, 90.71% coverage, and the same 32 non-blocking dependency
+deprecation warnings. Fresh public-schema initialization and full tenant
+provisioning passed. Migration drift/plan, Django checks, Ruff lint/format and
+mypy passed. The disposable local database was backed up, recreated, and
+initialized with only the six project migration records.
+
+Follow the [fresh database procedure](postgresql-upgrade.md). Old migration
+sources remain available in Git history at `e62074c`. Production is untouched.
+
+## Runtime upgrade verification before the baseline reset — 8 December 2026
 
 - Runtime: Python 3.14.10, Django 5.2.20 LTS, PostgreSQL 18.7, Gunicorn 27.0.1,
   Uvicorn 0.56.0, and psycopg2 2.9.13. Docker and CI target the same Python patch

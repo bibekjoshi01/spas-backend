@@ -1,12 +1,8 @@
 """A public roll number must never be enough to claim a student identity."""
 
-import importlib
 import re
-from types import SimpleNamespace
 
-from django.apps import apps
 from django.core import mail
-from django.db import connection
 from django.test import override_settings
 
 from src.students.models import Student, StudentPortalConfiguration
@@ -95,7 +91,7 @@ class SecureStudentSetupTests(WorkflowTestCase):
         assert student.user.check_password("PrivateStudent!7829")
         assert not student.user.must_change_password
 
-    def test_security_migration_retires_temporary_credentials_and_preserves_private_accounts(self):
+    def test_disabling_password_revokes_tokens_and_preserves_other_private_accounts(self):
         temporary = self.student().user
         temporary.set_password("01")
         temporary.save()
@@ -104,10 +100,8 @@ class SecureStudentSetupTests(WorkflowTestCase):
         private.set_password("PrivateStudent!7829")
         private.must_change_password = False
         private.save()
-        migration = importlib.import_module(
-            "src.students.migrations.0010_retire_temporary_student_passwords"
-        )
-        migration.retire_temporary_passwords(apps, SimpleNamespace(connection=connection))
+        temporary.set_unusable_password()
+        temporary.save(update_fields=["password"])
         temporary.refresh_from_db()
         private.refresh_from_db()
         assert not temporary.has_usable_password()

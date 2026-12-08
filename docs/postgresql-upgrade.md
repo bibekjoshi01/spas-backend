@@ -1,156 +1,107 @@
-# PostgreSQL 18 upgrade
+# PostgreSQL 18 and the fresh migration baseline
 
-The application targets Python 3.14.10, Django 5.2 LTS, and PostgreSQL 18. Both
-Compose definitions and CI use `postgres:18-bookworm`, which follows PostgreSQL
-18 minor updates without automatically switching to another major version.
-PostgreSQL supports each major for five years; it does not designate LTS releases.
-Version 18 is supported through November 14, 2030.
+## Fresh databases required
 
-This repository change does **not** upgrade the existing VPS database. PostgreSQL
-16 data files cannot be opened by PostgreSQL 18. Use dump/restore or a separately
-reviewed `pg_upgrade` procedure; do not change the running server's data directory.
+On 8 December 2026 the operator explicitly approved recreating all databases.
+The 51 former project migrations were consolidated into **six initial files**,
+one for each app: user, academics, students, performance, tenants, control_plane.
+Their final model state matches the old history, including all 64 project models.
 
-## Application prerequisites and cutover order
+These files describe a new installation. They have no `replaces` metadata and
+are **not an in-place upgrade for an existing database**. Some initial names are
+reused, so an old migration recorder can incorrectly appear to have applied the
+new baseline. Do not use `--fake` or delete recorder rows to bypass this.
 
-- Python **3.14.10** and a newly built virtual environment are required. This
-  release uses Python 3.14 syntax; pulling it into the live Python 3.12 application
-  directory can break imports even before a restart. Prepare a separate release
-  directory first and retain the old release/environment for rollback.
-- Redis server **7.2 or newer** is required by the pinned Redis Python client.
-  The Compose target remains Redis **7.4**; there is no need to move an existing
-  supported Redis 7.4 installation to Redis 8 for this release. Check the actual
-  production version first. Preserve Redis data/configuration if upgrading it;
-  sessions use the cache, so losing cache contents can sign users out.
-- Install `requirements/prod.txt` into the new Python environment. This includes
-  Django, Gunicorn, Uvicorn, psycopg2, and the Redis client; they are Python
-  packages, separate from the PostgreSQL and Redis server services.
-- Nginx, TLS certificates, SMTP, and media storage need no application-specific
-  version change for this release. Verify the new release's service account can
-  access the existing media/private-media directories and Unix socket. Keep the
-  production `.env` and `SECRET_KEY`; update database connection details only for
-  the reviewed database cutover. Point systemd's executable and working directory
-  to the new release/environment, or retain the stable release symlink paths.
+Create a separate empty database, initialize it, and switch the application to
+it. Keep the old database/release for rollback if useful. An old database dump
+is a backup of the old installation, not an input to the new baseline. If old
+records must be retained after all, remain on release `e62074c` and design a
+separate data-preserving transition before deploying this baseline. No
+production database is recreated automatically by the code.
 
-Prepare the new runtime and rehearse on a restored database first. For cutover,
-stop writers, take the final database/media backup, complete the PostgreSQL 18
-restore below, and verify tenant schemas and counts. With the new release and
-environment, run `check --deploy`, `makemigrations --check --dry-run`, and
-`migrate --plan`. Apply only approved migrations using the normal tenant-aware
-migration process. These runtime changes do not add model migrations; never
-delete migration history or use `--fake` simply to bypass a deployment error.
+Historical data-conversion migrations are no longer needed for empty databases.
+New tenant provisioning still installs the permission catalogue, roles,
+institution, and policies. New students start with unusable passwords and use
+verified-email setup. Future model changes append normal migrations to these
+initial files; do not reset history again after storing data that must survive.
 
-Run `collectstatic --noinput`, switch/restart the application service, and test
-platform login, tenant login, client/user creation, static assets, private file
-downloads, and SMTP delivery before reopening traffic. Reload systemd only if
-unit files changed; validate/reload Nginx only if its configuration changed.
-Do not upgrade operating-system Python in place or remove the previous release's
-Python environment while it is still needed for rollback.
+## Runtime prerequisites
 
-The local regression suite uses an in-memory cache. A separate real Redis 8.4
-smoke test passed with the production Django Redis backend and Python client 8.2:
-cache operations, TTLs/counters, locking, and cache-backed session round trips.
-Redis 7.4 is supported upstream, but the actual VPS Redis version/configuration
-and Linux deployment must still be verified before cutover.
+- Python **3.14.10** and a new virtual environment with `requirements/prod.txt`.
+  Prepare a separate release before switching traffic: this code cannot run on
+  Python 3.12. Keep the previous environment; do not replace OS system Python.
+- PostgreSQL **18**, using the current minor update. Compose targets
+  `postgres:18-bookworm`. Version 18 is supported through November 14, 2030;
+  PostgreSQL does not designate LTS releases. Never start PostgreSQL 18 against
+  PostgreSQL 16 data files. Editing Compose does not upgrade a host's service.
+- Redis server **7.2+**. The Compose target remains **7.4**, which works with
+  Python client 8.2; Redis 8 is not required. Losing cached sessions can sign
+  users out, so preserve Redis configuration/data if changing the server.
+- Nginx/TLS, SMTP and media providers need no app-specific version change. Keep
+  `.env` and `SECRET_KEY`. Link/mount existing media directories if preserving
+  uploads and check permissions/Nginx aliases. Files alone do not restore the
+  old database records referencing them.
 
-## Storage layout
+## Systemd/Nginx deployment
 
-The official PostgreSQL 18 image stores its cluster in
-`/var/lib/postgresql/18/docker`. Its persistent volume must mount at
-`/var/lib/postgresql`, rather than the old `/var/lib/postgresql/data` path.
+1. Keep database/media backups and the previous release before changing anything.
+   Confirm the intended result is a clean installation without old app records.
+   Provision PostgreSQL 18 separately from any existing major/data directory.
+2. Create a **new empty database** owned by the non-superuser application role.
+   Ownership must permit creating and owning tenant schemas. Use PostgreSQL 18's
+   `createdb` with explicit host, port, administrator and application-owner
+   arguments. The old database can remain intact for rollback.
+3. Build the reviewed code in a separate release with a fresh Python 3.14.10
+   environment. Install `requirements/prod.txt`, preserve the environment file,
+   and point `DB_NAME`/`DB_HOST`/`DB_PORT` at the **new** database. Verify the
+   connection before initializing it.
+4. Run with the new environment:
 
-The Compose volume is now named `postgres18_data`. The former `postgres_data`
-volume is retained by Docker and is not reused or converted. An empty new volume
-creates an empty database, so restoring the old database must happen **before**
-starting the upgraded application. Never run `docker compose down --volumes`
-during this migration.
+   ```bash
+   python manage.py makemigrations --check --dry-run
+   python manage.py migrate_schemas --shared --noinput
+   python manage.py bootstrap_platform --domain YOUR_PLATFORM_HOST
+   python manage.py check --deploy
+   python manage.py migrate --plan
+   python manage.py collectstatic --noinput
+   ```
 
-## Existing systemd/Nginx VPS
+   Replace `YOUR_PLATFORM_HOST` with the real host, without scheme/port; use
+   `localhost` locally. Create a platform operator with `create_platform_user`,
+   then create colleges through the control panel or `register_college`.
+   Provisioning builds each college's schema and defaults.
+5. Rehearse platform/tenant login, client/user creation, reports, static assets,
+   protected downloads and SMTP. Stop old writers/traffic before switching.
+   Update systemd's executable/working directory or stable release symlink and
+   check Unix socket permissions. Reload systemd only if units changed; validate
+   and reload Nginx if its paths/configuration changed. Verify the new release
+   before reopening traffic.
+6. Rollback before real writes can restore the old release/environment/database
+   together. After writes to the new database, a blind rollback loses those
+   records; account for them before switching back.
 
-Your virtualenv/systemd deployment uses the PostgreSQL service installed on the
-host. Editing Compose does not change that service. First identify the running
-server with `SELECT version();` through the application's database connection.
+## Compose deployment
 
-1. Rehearse the upgrade using a restored copy and the reviewed application
-   release. Record the source PostgreSQL version, database name, application role,
-   extensions, encoding, locale, all tenant schema names, and representative row
-   counts. Install PostgreSQL 18 alongside the existing major, using a separate
-   cluster, port, and data directory. Do not replace the existing cluster.
-2. Schedule downtime and stop all writers, including the application, scheduled
-   commands, and any workers. Take the final consistent backup with PostgreSQL
-   18's `pg_dump`; it can read PostgreSQL 16. Dump the **whole database**, not only
-   the `public` schema, because every college has a separate schema. Separately
-   back up roles with `pg_dumpall --globals-only` and both media directories.
-3. Restore required roles and extensions on the new server after reviewing the
-   globals SQL. Do not blindly recreate the new cluster's existing administrator.
-   Create a fresh database owned by the existing application role, then restore
-   the archive with `pg_restore --exit-on-error --no-owner` as that role. Keep
-   the application role non-superuser; it must own its database and tenant schemas.
-4. Confirm every schema and the recorded row counts, sequences, and constraints.
-   Run `ANALYZE` after restoring. Build a fresh Python 3.14.10 virtual environment
-   and install the reviewed application requirements; an existing Python 3.12
-   environment cannot be upgraded by changing pyenv alone. Then point
-   `DB_HOST`/`DB_PORT` to the new cluster while application traffic
-   remains stopped. Keep the old cluster and its connection settings available.
-5. Run `python manage.py check`,
-   `python manage.py makemigrations --check --dry-run`, and
-   `python manage.py migrate --plan`. Follow the normal reviewed migration process
-   for any pending application migrations; the dependency and Compose updates
-   themselves add no model migration.
-   Verify platform login, tenant login, client creation, tenant-user creation,
-   report generation, and a private attachment download before reopening traffic.
-6. Restart the application, confirm it reports PostgreSQL 18, and reopen traffic.
-   Before any writes reach the new database, rollback consists of restoring the
-   previous application release and connection settings. After new writes,
-   switching back would lose them; reconcile or migrate that data first.
+PostgreSQL 18 stores the cluster at `/var/lib/postgresql/18/docker`; the named
+volume mounts at `/var/lib/postgresql`. The new `postgres18_data` volume is
+separate from the old `postgres_data`. If a PostgreSQL 18 volume already contains
+old application history, use a new empty database/volume for this baseline too.
 
-Example backup/restore commands, with explicit connection details and passwords
-in a protected `.pgpass` file rather than the shell command:
+Start only `db` and `redis` while preparing. Production initialization creates
+the configured application role and empty database. Use one-off
+`docker compose run --rm --no-deps web ...` commands for setup before starting
+`web`/`proxy`. Include `--env-file .env.production -f compose.production.yaml` on
+production Compose commands. Configure a new database name as necessary.
 
-```bash
-umask 077
-mkdir -p backups
-/path/to/postgresql18/bin/pg_dump \
-  --host OLD_HOST --port OLD_PORT --username APP_ROLE --dbname APP_DATABASE \
-  --format custom --file backups/spas-before-pg18.dump
-/path/to/postgresql18/bin/pg_dumpall \
-  --host OLD_HOST --port OLD_PORT --username OLD_ADMIN \
-  --globals-only --file backups/spas-before-pg18-globals.sql
-# NEW_DATABASE must be fresh and owned by APP_ROLE; restore reviewed roles first.
-/path/to/postgresql18/bin/pg_restore \
-  --host NEW_HOST --port NEW_PORT --username APP_ROLE --dbname NEW_DATABASE \
-  --exit-on-error --no-owner backups/spas-before-pg18.dump
-/path/to/postgresql18/bin/psql \
-  --host NEW_HOST --port NEW_PORT --username APP_ROLE --dbname NEW_DATABASE \
-  --set ON_ERROR_STOP=1 --command 'ANALYZE;'
-```
-
-Backups contain personal data and password hashes. Store them outside the web
-root and keep an off-server copy. A backup is verified by a successful restore
-and checks of the restored data, not merely a successful dump command.
-
-## Existing Compose deployment
-
-Perform the same rehearsal and final-backup process **before** replacing the
-running PostgreSQL 16 container. Record its container, volume, and image IDs.
-Stop the old web service and all other database writers, but keep the old
-database running until its final whole-database dump succeeds.
-
-With the upgraded Compose file, start **only** `db`. Initialization creates the
-application role and empty database in the separate `postgres18_data` volume.
-Keep the old PostgreSQL 16 volume intact. Restore the dump into the new database
-using `docker compose exec -T db pg_restore` with the configured application role
-and database, passing the archive on standard input. For production, include
-`--env-file .env.production -f compose.production.yaml` on every Compose command;
-the initialization script reads the configured `APP_DB_USER` and `APP_DB_NAME`.
-
-Validate the restored schemas, counts, and application using one-off
-`docker compose run --rm --no-deps web ...` commands before starting `web` and
-`proxy`. Apply only reviewed migrations. The new volume stays separate from the
-old volume so rollback remains possible under the write restrictions above.
+Do not restore the old application dump into this baseline or run
+`docker compose down --volumes` on the old installation. Keep its volumes and
+release for rollback. For future production-preserving squashes, use Django's
+staged `squashmigrations`/`replaces` workflow instead of resetting initial files.
 
 ## References
 
-- [PostgreSQL support policy](https://www.postgresql.org/support/versioning/)
-- [PostgreSQL major-version upgrades](https://www.postgresql.org/docs/18/upgrading.html)
-- [Official PostgreSQL image storage layout](https://hub.docker.com/_/postgres)
-- [Redis Python client/server compatibility](https://github.com/redis/redis-py/blob/v8.2.0/README.md#supported-redis-versions)
+- [Django squashing](https://docs.djangoproject.com/en/5.2/topics/migrations/#squashing-migrations)
+- [PostgreSQL support](https://www.postgresql.org/support/versioning/)
+- [PostgreSQL major upgrades](https://www.postgresql.org/docs/18/upgrading.html)
+- [PostgreSQL image layout](https://hub.docker.com/_/postgres)
+- [Redis compatibility](https://github.com/redis/redis-py/blob/v8.2.0/README.md#supported-redis-versions)

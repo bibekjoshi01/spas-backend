@@ -4,6 +4,11 @@ SPAS is a multi-tenant academic administration and student-performance system.
 This repository contains its Django API, college data model, and platform control
 plane.
 
+The migration history is now a fresh-install baseline: six project migration
+files replace the previous 51. Existing databases must be recreated for this
+baseline; read the [database setup and reset procedure](docs/postgresql-upgrade.md)
+before deploying it. Do not apply it directly over an old database.
+
 Each college has its own PostgreSQL schema. The request hostname selects that
 schema before authentication and URL resolution. College accounts, academic
 records, and audit history stay within that boundary.
